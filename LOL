@@ -56,7 +56,7 @@ local TIERS = {
 
 local NOTIFY_COLORS = {Success = C.good, Warning = C.warn, Error = C.bad, Info = C.accent}
 
-local SHOP_TEXT = "We sell items, pets and in-game currency for popular Roblox games at fair prices. New stock is added regularly, and every order is handled through our Discord."
+local SHOP_TEXT = "Items, pets and in-game currency for popular Roblox games at fair prices. Every order goes through our Discord."
 local DISCORD_TEXT = "Updates, bug reports and support. Odyssey Paid is out now: get it through the Discord."
 
 local W, H = 600, 440
@@ -1076,8 +1076,7 @@ function Odyssey:OdysseyDropdown(page, o)
     Odyssey:OdysseyCorner(box, 5)
     local boxSt = Odyssey:OdysseyStroke(box)
     local shown = Odyssey:OdysseyText({Text = "", Size = 10, Sz = UDim2.new(1, -24, 1, 0), Pos = UDim2.new(0, 8, 0, 0), Parent = box})
-    local arrow = Odyssey:OdysseyText({Text = "▾", Size = 11, Color = C.muted, Sz = UDim2.new(0, 14, 1, 0), Anchor = Vector2.new(1, 0),
-        Pos = UDim2.new(1, -5, 0, 0), AlignX = Enum.TextXAlignment.Center, Parent = box})
+    local arrow = Odyssey:OdysseyChevron(box, UDim2.new(1, -8, 0.5, 0), C.muted)
     box.MouseEnter:Connect(function() boxSt.Color = C.accent end)
     box.MouseLeave:Connect(function() boxSt.Color = C.border end)
     local dropWrap = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
@@ -1153,7 +1152,7 @@ function Odyssey:OdysseyDropdown(page, o)
                     else
                         el.CurrentOption = opt
                         dropWrap.Visible = false
-                        arrow.Text = "▾"
+                        arrow:SetOpen(false)
                     end
                     fire()
                     build()
@@ -1172,7 +1171,7 @@ function Odyssey:OdysseyDropdown(page, o)
     search:GetPropertyChangedSignal("Text"):Connect(build)
     box.MouseButton1Click:Connect(function()
         dropWrap.Visible = not dropWrap.Visible
-        arrow.Text = dropWrap.Visible and "▴" or "▾"
+        arrow:SetOpen(dropWrap.Visible)
         if dropWrap.Visible then build() end
     end)
     local function clean(v)
@@ -1407,6 +1406,33 @@ function Odyssey:OdysseyTabApi(page)
     tab.CreateKeybind = tab.CreateBind
     function tab:CreateStat(o) return Odyssey:OdysseyStat(page, o or {}) end
     function tab:CreateProgress(o) return Odyssey:OdysseyProgress(page, o or {}) end
+    -- tab:CreateBaseBuilder({Name = "Base Builder", OnFill = fn, ...}) adds a toggle; the panel only loads when it's turned on
+    function tab:CreateBaseBuilder(o)
+        o = o or {}
+        local toggle
+        local opts = {}
+        for k, v in pairs(o) do opts[k] = v end
+        local userClose = o.OnClose
+        opts.OnClose = function()
+            if toggle then toggle:Set(false) end
+            if userClose then Odyssey:OdysseySafe(userClose) end
+        end
+        local bb = Odyssey:OdysseyBaseBuilder(page.win, opts)
+        toggle = tab:CreateToggle({
+            Name = o.Name or "Base Builder",
+            Description = o.Description or "Shows the Base Builder panel: click a wood to fill with it",
+            Flag = o.Flag,
+            Callback = function(on)
+                bb:SetVisible(on)
+                if not on and bb:GetFilling() then
+                    bb:Fill(nil)
+                    if o.OnFill then Odyssey:OdysseySafe(o.OnFill, nil) end
+                end
+            end,
+        })
+        bb.Toggle = toggle
+        return bb
+    end
     return tab
 end
 
@@ -1508,6 +1534,26 @@ function Odyssey:OdysseyLogoImage(o)
         return asset(path)
     end)
     return ok and img or nil
+end
+
+-- Down arrow drawn with two small bars (the ▾ text character shows as a box in some Roblox fonts)
+-- local a = Odyssey:OdysseyChevron(parent, UDim2 position, color)   a:SetOpen(true) flips it up
+function Odyssey:OdysseyChevron(parent, pos, color)
+    local holder = Odyssey:OdysseyNew("Frame", {Name = "Arrow", BackgroundTransparency = 1, Size = UDim2.new(0, 10, 0, 10), AnchorPoint = Vector2.new(1, 0.5),
+        Position = pos, Parent = parent})
+    local function bar(x, rot)
+        local b = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = color or C.muted, BorderSizePixel = 0, Size = UDim2.new(0, 6, 0, 2),
+            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, x, 0.5, 0), Rotation = rot, Parent = holder})
+        Odyssey:OdysseyCorner(b, 1)
+        return b
+    end
+    local l, r = bar(-2, 45), bar(2, -45)
+    local a = {Instance = holder}
+    function a:SetOpen(open)
+        l.Rotation, r.Rotation = open and -45 or 45, open and 45 or -45
+    end
+    function a:SetColor(c) l.BackgroundColor3, r.BackgroundColor3 = c, c end
+    return a
 end
 
 -- Pill button
@@ -1633,10 +1679,10 @@ function Odyssey:OdysseyBuildHome(win)
         AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 0, 14), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Parent = ch})
     Odyssey:OdysseyCorner(real, 7)
     Odyssey:OdysseyPad(real, 0, 6, 0, 6)
-    Odyssey:OdysseyKV(cb, "Display name", LP.DisplayName, false, 2)
-    Odyssey:OdysseyKV(cb, "Username", "@" .. LP.Name, false, 3)
-    Odyssey:OdysseyKV(cb, "Account age", tostring(age) .. " days", false, 4)
-    Odyssey:OdysseyKV(cb, "User ID", tostring(LP.UserId), false, 5)
+    Odyssey:OdysseyKV(cb, "Display name", LP.DisplayName, true, 2)
+    Odyssey:OdysseyKV(cb, "Username", "@" .. LP.Name, true, 3)
+    Odyssey:OdysseyKV(cb, "Account age", tostring(age) .. " days", true, 4)
+    Odyssey:OdysseyKV(cb, "User ID", tostring(LP.UserId), true, 5)
     -- Session (filled by SetHomeCard)
     local sc, sb, sh = Odyssey:OdysseyCard(mid, "Session", 2)
     sb:FindFirstChildOfClass("UIListLayout").Padding = UDim.new(0, 8)
@@ -1762,10 +1808,14 @@ function Odyssey:OdysseyNotify(win, o)
     local row = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 1, Parent = inner})
     Odyssey:OdysseyPad(row, 10, 12, 10, 12)
     local hl = Odyssey:OdysseyList(row, 10, Enum.FillDirection.Horizontal)
-    local stripe = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = color, Size = UDim2.new(0, 4, 1, 0), BackgroundTransparency = 1, LayoutOrder = 1, Parent = row})
+    -- fixed height that follows the text (a scale height here made the card stretch down the whole screen)
+    local stripe = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = color, Size = UDim2.new(0, 4, 0, 30), BackgroundTransparency = 1, LayoutOrder = 1, Parent = row})
     Odyssey:OdysseyCorner(stripe, 2)
     local body = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, -14, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 2, Parent = row})
     Odyssey:OdysseyList(body, 3)
+    local function fitStripe() stripe.Size = UDim2.new(0, 4, 0, math.max(16, body.AbsoluteSize.Y)) end
+    body:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitStripe)
+    task.defer(fitStripe)
     local top = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 1, Parent = body})
     local t = Odyssey:OdysseyText({Text = tostring(o.Title or win.name), Font = FONT_BOLD, Size = 13, Color = color, Sz = UDim2.new(1, -40, 1, 0), Parent = top})
     local when = Odyssey:OdysseyText({Text = "now", Size = 10, Color = C.muted, AlignX = Enum.TextXAlignment.Right, Anchor = Vector2.new(1, 0),
@@ -1962,8 +2012,38 @@ local BASE_WOODS = {
 -- bb:SetCount("Oak", 30)   bb:SetCounts({Oak = 30, Pine = 4})   bb:Fill("Oak") / bb:Fill(nil)   bb:GetFilling()
 -- bb:SetBuilder(name)   bb:SetWoodFrom(name)   bb:SetVisible(bool)   bb:Destroy()
 function Odyssey:OdysseyBaseBuilder(win, o)
-    Odyssey:OdysseyAccess()
+    -- nothing is built until you show it (bb:SetVisible(true) or the Base Builder toggle)
     o = o or {}
+    local real
+    local lazy = {_counts = {}}
+    local function build()
+        if real then return real end
+        real = Odyssey:OdysseyBaseBuilderPanel(win, o)
+        for k, n in pairs(lazy._counts) do real:SetCount(k, n) end
+        if lazy._builder then real:SetBuilder(lazy._builder) end
+        if lazy._woodFrom then real:SetWoodFrom(lazy._woodFrom) end
+        return real
+    end
+    function lazy:SetVisible(v)
+        if v == false then if real then real:SetVisible(false) end return end
+        build():SetVisible(true)
+    end
+    function lazy:IsVisible() return real ~= nil and real.Instance.Visible end
+    function lazy:Fill(name) if real then real:Fill(name) end end
+    function lazy:GetFilling() return real and real:GetFilling() or nil end
+    function lazy:SetCount(name, n) lazy._counts[tostring(name)] = n if real then real:SetCount(name, n) end end
+    function lazy:SetCounts(t) for k, n in pairs(t or {}) do lazy:SetCount(k, n) end end
+    function lazy:SetBuilder(n) lazy._builder = n if real then real:SetBuilder(n) end end
+    function lazy:SetWoodFrom(n) lazy._woodFrom = n if real then real:SetWoodFrom(n) end end
+    function lazy:GetBuilder() return real and real:GetBuilder() or lazy._builder or LP.Name end
+    function lazy:GetWoodFrom() return real and real:GetWoodFrom() or lazy._woodFrom or LP.Name end
+    function lazy:Destroy() if real then real:Destroy() real = nil end end
+    if o.Visible == true then build() end
+    return lazy
+end
+
+function Odyssey:OdysseyBaseBuilderPanel(win, o)
+    Odyssey:OdysseyAccess()
     local filling, builder, woodFrom = nil, LP.Name, LP.Name
     local f = Odyssey:OdysseyNew("Frame", {Name = "OdysseyBaseBuilder", BackgroundColor3 = C.main, Size = UDim2.new(0, 304, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -20, 0.5, 0), Parent = win.Gui})
@@ -2060,19 +2140,29 @@ function Odyssey:OdysseyBaseBuilder(win, o)
     local pick = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = 3, Parent = body})
     Odyssey:OdysseyNew("UIGridLayout", {CellPadding = UDim2.new(0, 4, 0, 0), CellSize = UDim2.new(0.5, -2, 1, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = pick})
     local menu
-    local function closeMenu() if menu then menu:Destroy() menu = nil end end
+    local arrows = {}
+    local function closeMenu()
+        if menu then menu:Destroy() menu = nil end
+        for _, a in pairs(arrows) do a:SetOpen(false) end
+    end
+    -- moving the panel closes an open list so it never floats away from its box
+    f:GetPropertyChangedSignal("Position"):Connect(closeMenu)
     local function picker(label, order, get, set)
         local b = Odyssey:OdysseyNew("TextButton", {AutoButtonColor = false, Text = "", BackgroundColor3 = C.panel, LayoutOrder = order, Parent = pick})
         Odyssey:OdysseyCorner(b, 6)
         Odyssey:OdysseyStroke(b)
         Odyssey:OdysseyText({Text = label, Size = 9, Color = C.muted, Pos = UDim2.new(0, 8, 0, 3), Sz = UDim2.new(1, -16, 0, 12), Parent = b})
-        local v = Odyssey:OdysseyText({Text = get() .. " ▾", Size = 11, Color = C.white, Pos = UDim2.new(0, 8, 0, 15), Sz = UDim2.new(1, -16, 0, 15), Parent = b})
+        local v = Odyssey:OdysseyText({Text = get(), Size = 11, Color = C.white, Pos = UDim2.new(0, 8, 0, 15), Sz = UDim2.new(1, -28, 0, 15), Parent = b})
+        local arrow = Odyssey:OdysseyChevron(b, UDim2.new(1, -9, 0.5, 0), C.muted)
+        arrows[label] = arrow
         b.MouseButton1Click:Connect(function()
             local was = menu and menu:GetAttribute("For") == label
             closeMenu()
             if was then return end
+            arrow:SetOpen(true)
+            -- the list sits on the screen itself, right under the box (inside the panel the layout would move it)
             menu = Odyssey:OdysseyNew("ScrollingFrame", {BackgroundColor3 = C.side, BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = C.border,
-                CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 20, Parent = f})
+                CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 20, Parent = win.Gui})
             menu:SetAttribute("For", label)
             Odyssey:OdysseyCorner(menu, 6)
             Odyssey:OdysseyStroke(menu, C.accent)
@@ -2087,15 +2177,13 @@ function Odyssey:OdysseyBaseBuilder(win, o)
                 Odyssey:OdysseyCorner(it, 4)
                 it.MouseButton1Click:Connect(function()
                     set(n)
-                    v.Text = n .. " ▾"
+                    v.Text = n
                     closeMenu()
                 end)
             end
-            local h = math.min(#names, 6) * 24 + 8
-            local rel = b.AbsolutePosition - f.AbsolutePosition
-            local sc = (win.Scale and win.Scale.Scale) or 1
-            menu.Size = UDim2.new(0, b.AbsoluteSize.X / sc, 0, h)
-            menu.Position = UDim2.new(0, rel.X / sc, 0, rel.Y / sc - h - 4)
+            local h = math.min(math.max(#names, 1), 6) * 24 + 8
+            menu.Size = UDim2.new(0, b.AbsoluteSize.X, 0, h)
+            menu.Position = UDim2.new(0, b.AbsolutePosition.X, 0, b.AbsolutePosition.Y + b.AbsoluteSize.Y + 4)
         end)
         return v
     end
@@ -2114,11 +2202,14 @@ function Odyssey:OdysseyBaseBuilder(win, o)
         if c then c.w.count = tonumber(n) or 0 paint() end
     end
     function bb:SetCounts(t) for k, n in pairs(t or {}) do local c = cells[tostring(k)] if c then c.w.count = tonumber(n) or 0 end end paint() end
-    function bb:SetBuilder(n) builder = tostring(n) builderV.Text = builder .. " ▾" end
-    function bb:SetWoodFrom(n) woodFrom = tostring(n) woodV.Text = woodFrom .. " ▾" end
+    function bb:SetBuilder(n) builder = tostring(n) builderV.Text = builder end
+    function bb:SetWoodFrom(n) woodFrom = tostring(n) woodV.Text = woodFrom end
     function bb:GetBuilder() return builder end
     function bb:GetWoodFrom() return woodFrom end
-    function bb:SetVisible(v) f.Visible = v ~= false end
+    function bb:SetVisible(v)
+        f.Visible = v ~= false
+        if not f.Visible then closeMenu() end
+    end
     function bb:Destroy() closeMenu() f:Destroy() end
     bb.Instance = f
     return bb
@@ -2624,8 +2715,7 @@ function Odyssey:CreateWindow(o)
     -- welcome popup, first time only
     task.delay(1, function()
         if not Odyssey.Flags.HoloWelcomed then
-            win:Notify({Title = "Welcome to Odyssey", Content = "Pick a tab on the left and turn on what you want, it starts right away. Use Search to find any setting. "
-                .. Odyssey:OdysseyKeyName(win.toggleKey) .. " hides the menu.", Duration = 12})
+            win:Notify({Title = "Welcome to Odyssey", Content = Odyssey:OdysseyKeyName(win.toggleKey) .. " hides the menu", Duration = 5})
             Odyssey:OdysseySetFlag(win, "HoloWelcomed", true)
         end
     end)
