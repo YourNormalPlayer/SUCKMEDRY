@@ -11,8 +11,7 @@
 
 local Odyssey = {}
 Odyssey.Flags = {}
-Odyssey.Version = "2.0 · test 16"
-Odyssey.TestBuild = 16
+Odyssey.Version = "2.0"
 
 -- the Odyssey logo: the Roblox image (set LogoId to "" to use the GitHub copy instead)
 Odyssey.LogoId = "rbxassetid://132874750280832"
@@ -439,19 +438,32 @@ end
 
 -- Sort the sidebar: Home, game tabs by Group then Order, Settings last
 function Odyssey:OdysseySortTabs(win)
-    local rank = {Game = 0, Player = 5}
+    -- groups: a tab's Group picks its heading. Any name works ("Farming", "Extras"...);
+    -- Window:SetGroup(name, {Title = "...", Order = n}) renames a heading or moves it
+    local G = win._groups or {}
+    local function info(name)
+        name = name or "Game"
+        local g = G[name] or {}
+        local title = g.Title or (name == "Player" and "YOU") or name:upper()
+        local order = g.Order or (name == "Game" and 0) or (name == "Player" and 50) or 10
+        return title, order
+    end
     local list = {}
     for _, p in ipairs(win._pages) do
         if p.kind == "tab" and not p.settings then table.insert(list, p) end
     end
     table.sort(list, function(a, b)
-        local ga, gb = rank[a.group] or 1, rank[b.group] or 1
+        local _, ga = info(a.group)
+        local _, gb = info(b.group)
         if ga ~= gb then return ga < gb end
+        local na, nb = tostring(a.group or "Game"), tostring(b.group or "Game")
+        if na ~= nb then return na < nb end
         if a.order ~= b.order then return a.order < b.order end
         return a.idx < b.idx
     end)
     for _, c in ipairs(win._tabList:GetChildren()) do if c.Name == "GroupTitle" then c:Destroy() end end
     local function title(text, order)
+        if text == "" then return end
         local t = Odyssey:OdysseyText({Name = "GroupTitle", Text = text, Font = FONT_BOLD, Size = 9, Color = C.dim, Order = order,
             Sz = UDim2.new(1, 0, 0, 18), AlignY = Enum.TextYAlignment.Bottom, Parent = win._tabList})
         Odyssey:OdysseyPad(t, 0, 0, 2, 8)
@@ -459,16 +471,16 @@ function Odyssey:OdysseySortTabs(win)
     local last
     local order = 10
     for _, p in ipairs(list) do
-        local g = (p.group == "Player") and "YOU" or "GAME"
+        local g = tostring(p.group or "Game")
         if g ~= last then
             order += 1
-            title(g, order)
+            title((info(g)), order)
             last = g
         end
         order += 1
         p.button.LayoutOrder = order
     end
-    title("MENU", 9999)
+    title((info("Menu")), 9999)
 end
 
 -- Keep both columns as tall as the page so panels reach the bottom.
@@ -1320,6 +1332,11 @@ end
 -- Methods every tab (and section) gets
 function Odyssey:OdysseyTabApi(page)
     local tab = {Page = page}
+    -- tab:SetGroup("Extras") moves this tab under another sidebar heading
+    function tab:SetGroup(g)
+        page.group = g
+        Odyssey:OdysseySortTabs(page.win)
+    end
     -- tab:SubTab("Field") puts the next sections under one top tab called Field; tab:SubTab(nil) goes back to one top tab per section
     function tab:SubTab(name)
         page.subTab = name
@@ -1550,12 +1567,13 @@ function Odyssey:OdysseyBuildHome(win)
     -- Overview
     local ov = Odyssey:OdysseyNew("Frame", {Name = "Overview", BackgroundTransparency = 1, Size = UDim2.new(1, -14, 1, -14),
         Position = UDim2.new(0, 7, 0, 7), Parent = page.frame})
-    local stats = Odyssey:OdysseyNew("Frame", {Name = "Stats", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 98), Parent = ov})
-    Odyssey:OdysseyNew("UIGridLayout", {CellPadding = UDim2.new(0, 6, 0, 6), CellSize = UDim2.new(1 / 3, -4, 0, 46),
+    local stats = Odyssey:OdysseyNew("Frame", {Name = "Stats", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 46), Parent = ov})
+    win._statsGrid = Odyssey:OdysseyNew("UIGridLayout", {CellPadding = UDim2.new(0, 6, 0, 6), CellSize = UDim2.new(1 / 3, -4, 0, 46),
         SortOrder = Enum.SortOrder.LayoutOrder, Parent = stats})
     win._statsFrame = stats
-    local mid = Odyssey:OdysseyNew("Frame", {Name = "Middle", BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 104),
-        Size = UDim2.new(1, 0, 1, -104 - 6 - 138), Parent = ov})
+    local mid = Odyssey:OdysseyNew("Frame", {Name = "Middle", BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 52),
+        Size = UDim2.new(1, 0, 1, -52 - 6 - 138), Parent = ov})
+    win._homeMid = mid
     local bottom = Odyssey:OdysseyNew("Frame", {Name = "Bottom", BackgroundTransparency = 1, Position = UDim2.new(1, 0, 1, -138), AnchorPoint = Vector2.new(1, 0),
         Size = UDim2.new(1, 0, 0, 138), Parent = ov})
     for _, f in ipairs({mid, bottom}) do
@@ -1885,7 +1903,7 @@ function Odyssey:CreateWindow(o)
     local brand = Odyssey:OdysseyNew("Frame", {Name = "Brand", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 108), Parent = side})
     Odyssey:OdysseyText({Text = win.name, Font = FONT_BOLD, Size = 16, AlignX = Enum.TextXAlignment.Center, Pos = UDim2.new(0, 0, 0, 10),
         Sz = UDim2.new(1, 0, 0, 20), Parent = brand})
-    Odyssey:OdysseyText({Text = tostring(o.Subtitle or "") .. "  ·  test " .. Odyssey.TestBuild, Size = 10, Color = C.muted, AlignX = Enum.TextXAlignment.Center,
+    Odyssey:OdysseyText({Text = tostring(o.Subtitle or ""), Size = 10, Color = C.muted, AlignX = Enum.TextXAlignment.Center,
         Pos = UDim2.new(0, 0, 0, 30), Sz = UDim2.new(1, 0, 0, 14), Parent = brand})
     local logo = Odyssey:OdysseyNew("ImageLabel", {Name = "Logo", BackgroundColor3 = C.dark, Image = "",
         ScaleType = Enum.ScaleType.Crop, Size = UDim2.new(0, 54, 0, 54), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 48), Parent = brand})
@@ -1956,7 +1974,7 @@ function Odyssey:CreateWindow(o)
     win._footInfo = Odyssey:OdysseyText({Text = "", Size = 10, Color = C.muted, Pos = UDim2.new(0, 10, 0, 0), Sz = UDim2.new(0.62, -10, 1, 0), Parent = foot})
     local keyText = Odyssey:OdysseyText({Text = "", Size = 10, Color = C.dim, AlignX = Enum.TextXAlignment.Right, Anchor = Vector2.new(1, 0),
         Pos = UDim2.new(1, -10, 0, 0), Sz = UDim2.new(0.38, 0, 1, 0), Parent = foot})
-    local function drawKey() keyText.Text = Odyssey:OdysseyKeyName(win.toggleKey) .. " hides the menu · test " .. Odyssey.TestBuild end
+    local function drawKey() keyText.Text = Odyssey:OdysseyKeyName(win.toggleKey) .. " hides the menu" end
     drawKey()
 
     -- notifications
@@ -2045,40 +2063,72 @@ function Odyssey:CreateWindow(o)
 
     function win:CreateProgressWidget(p) return Odyssey:OdysseyProgressWidget(win, p or {}) end
 
+    -- squares on top of the Overview: as many as you want, they fit 3 or 4 to a row and the cards below move to make room
+    local function fitStats()
+        local n = 0
+        for _, c in ipairs(win._statsFrame:GetChildren()) do if c:IsA("Frame") then n += 1 end end
+        local cols = n <= 4 and math.max(n, 1) or (n % 4 == 0 and 4 or 3)
+        local rows = math.max(1, math.ceil(n / cols))
+        local h = n == 0 and 0 or (rows * 46 + (rows - 1) * 6)
+        win._statsGrid.CellSize = UDim2.new(1 / cols, -math.ceil(6 * (cols - 1) / cols), 0, 46)
+        win._statsFrame.Size = UDim2.new(1, 0, 0, h)
+        local top = h > 0 and (h + 6) or 0
+        win._homeMid.Position = UDim2.new(0, 0, 0, top)
+        win._homeMid.Size = UDim2.new(1, 0, 1, -top - 6 - 138)
+    end
+
+    local function statSquare(s, i)
+        local card = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.panel, LayoutOrder = i, Parent = win._statsFrame})
+        Odyssey:OdysseyCorner(card, 6)
+        Odyssey:OdysseyStroke(card)
+        Odyssey:OdysseyText({Text = tostring(s.Name), Size = 10, Color = C.muted, Pos = UDim2.new(0, 9, 0, 6), Sz = UDim2.new(1, -18, 0, 13), Parent = card})
+        local v = Odyssey:OdysseyText({Text = tostring(s.Value or "-"), Font = FONT_BOLD, Size = 13, Color = C.white, Pos = UDim2.new(0, 9, 0, 21),
+            Sz = UDim2.new(1, -18, 0, 16), Rich = true, Parent = card})
+        local fill
+        if s.Bar then
+            local bar = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.border, Size = UDim2.new(1, -18, 0, 3), Position = UDim2.new(0, 9, 1, -8), Parent = card})
+            Odyssey:OdysseyCorner(bar, 2)
+            fill = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.accent, Size = UDim2.new(0, 0, 1, 0), Parent = bar})
+            Odyssey:OdysseyCorner(fill, 2)
+        end
+        local el = {}
+        function el:Set(x)
+            if type(x) == "table" then
+                if x.Value ~= nil then v.Text = tostring(x.Value) end
+                if fill and tonumber(x.Percent) then
+                    local p = tonumber(x.Percent)
+                    if p > 1 then p = p / 100 end
+                    Odyssey:OdysseyTween(fill, 0.3, {Size = UDim2.new(math.clamp(p, 0, 1), 0, 1, 0)})
+                end
+            else
+                v.Text = tostring(x == nil and "-" or x)
+            end
+        end
+        function el:Destroy() card:Destroy() fitStats() end
+        return el
+    end
+
+    -- Window:AddHomeStat({Name = "Coins", Value = "0"}) adds one more square (returns it so you can :Set() it later)
+    function win:AddHomeStat(s)
+        Odyssey:OdysseyAccess()
+        if not win._statsCustom then
+            for _, c in ipairs(win._statsFrame:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end
+            win._statsCustom = true
+        end
+        local n = 0
+        for _, c in ipairs(win._statsFrame:GetChildren()) do if c:IsA("Frame") then n += 1 end end
+        local el = statSquare(s or {}, n + 1)
+        fitStats()
+        return el
+    end
+
     function win:SetHomeStats(list)
         Odyssey:OdysseyAccess()
         win._statsCustom = true
         for _, c in ipairs(win._statsFrame:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end
         local out = {}
-        for i, s in ipairs(list or {}) do
-            local card = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.panel, LayoutOrder = i, Parent = win._statsFrame})
-            Odyssey:OdysseyCorner(card, 6)
-            Odyssey:OdysseyStroke(card)
-            Odyssey:OdysseyText({Text = tostring(s.Name), Size = 10, Color = C.muted, Pos = UDim2.new(0, 9, 0, 6), Sz = UDim2.new(1, -18, 0, 13), Parent = card})
-            local v = Odyssey:OdysseyText({Text = tostring(s.Value or "-"), Font = FONT_BOLD, Size = 13, Color = C.white, Pos = UDim2.new(0, 9, 0, 21),
-                Sz = UDim2.new(1, -18, 0, 16), Rich = true, Parent = card})
-            local fill
-            if s.Bar then
-                local bar = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.border, Size = UDim2.new(1, -18, 0, 3), Position = UDim2.new(0, 9, 1, -8), Parent = card})
-                Odyssey:OdysseyCorner(bar, 2)
-                fill = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.accent, Size = UDim2.new(0, 0, 1, 0), Parent = bar})
-                Odyssey:OdysseyCorner(fill, 2)
-            end
-            local el = {}
-            function el:Set(x)
-                if type(x) == "table" then
-                    if x.Value ~= nil then v.Text = tostring(x.Value) end
-                    if fill and tonumber(x.Percent) then
-                        local p = tonumber(x.Percent)
-                        if p > 1 then p = p / 100 end
-                        Odyssey:OdysseyTween(fill, 0.3, {Size = UDim2.new(math.clamp(p, 0, 1), 0, 1, 0)})
-                    end
-                else
-                    v.Text = tostring(x == nil and "-" or x)
-                end
-            end
-            out[s.Name] = el
-        end
+        for i, s in ipairs(list or {}) do out[s.Name] = statSquare(s, i) end
+        fitStats()
         return out
     end
 
@@ -2105,25 +2155,57 @@ function Odyssey:CreateWindow(o)
         return out
     end
 
-    -- one update card
+    -- one update card: a heading for each kind (Added, Removed, Changed, Fixed) with its lines under it
+    local GROUPS = {{"Added", C.good}, {"Removed", C.bad}, {"Changed", C.warn}, {"Fixed", C.accent}}
+    local ALIAS = {Add = "Added", New = "Added", Remove = "Removed", Change = "Changed", Changes = "Changed", Fix = "Fixed", ["Bug Fix"] = "Fixed"}
     local function logCard(parent, u, entries)
         local card = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.panel, Size = UDim2.new(1, -4, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
             LayoutOrder = -#win._logs, Parent = parent})
         Odyssey:OdysseyCorner(card, 6)
         Odyssey:OdysseyStroke(card)
-        Odyssey:OdysseyPad(card, 8, 9, 8, 9)
-        Odyssey:OdysseyList(card, 4)
+        Odyssey:OdysseyPad(card, 8, 9, 9, 9)
+        Odyssey:OdysseyList(card, 5)
         Odyssey:OdysseyText({Text = tostring(u.Version or "Update") .. (u.Date and ("  ·  " .. tostring(u.Date)) or ""), Font = FONT_BOLD, Size = 12,
             Color = C.white, Order = 0, Parent = card})
-        local TYPE_COLORS = {Added = C.good, Fixed = C.accent, Changed = C.warn, Removed = C.bad}
-        for i, e in ipairs(entries) do
-            local line = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = i, Parent = card})
-            local pill = Odyssey:OdysseyNew("TextLabel", {BackgroundColor3 = TYPE_COLORS[e.Type] or C.accent, BackgroundTransparency = 0.8,
-                FontFace = FONT_BOLD, TextSize = 9, TextColor3 = TYPE_COLORS[e.Type] or C.accent, Text = tostring(e.Type or "Note"):upper(),
-                Size = UDim2.new(0, 58, 0, 15), Parent = line})
-            Odyssey:OdysseyCorner(pill, 4)
-            Odyssey:OdysseyText({Text = tostring(e.Text or ""), Size = 11, Wrap = true, Pos = UDim2.new(0, 66, 0, 0), Sz = UDim2.new(1, -66, 0, 0),
-                Auto = Enum.AutomaticSize.Y, Parent = line})
+        if u._label then Odyssey:OdysseyText({Text = u._label, Size = 10, Color = C.muted, Order = 1, Parent = card}) end
+        local by = {}
+        for _, e in ipairs(entries) do
+            local t = tostring(e.Type or "Changed")
+            t = ALIAS[t] or t
+            by[t] = by[t] or {}
+            table.insert(by[t], tostring(e.Text or ""))
+        end
+        local order = 2
+        for _, g in ipairs(GROUPS) do
+            local name, color = g[1], g[2]
+            local lines = by[name]
+            if lines and #lines > 0 then
+                local block = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.item, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+                    LayoutOrder = order, Parent = card})
+                order += 1
+                Odyssey:OdysseyCorner(block, 5)
+                Odyssey:OdysseyPad(block, 6, 8, 7, 8)
+                Odyssey:OdysseyList(block, 3)
+                local head = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 14), LayoutOrder = 0, Parent = block})
+                Odyssey:OdysseyNew("Frame", {BackgroundColor3 = color, BorderSizePixel = 0, Size = UDim2.new(0, 3, 0, 10), AnchorPoint = Vector2.new(0, 0.5),
+                    Position = UDim2.new(0, 0, 0.5, 0), Parent = head})
+                Odyssey:OdysseyText({Text = name:upper() .. "  ·  " .. #lines, Font = FONT_BOLD, Size = 10, Color = color, Pos = UDim2.new(0, 8, 0, 0),
+                    Sz = UDim2.new(1, -8, 1, 0), Parent = head})
+                for k, line in ipairs(lines) do
+                    Odyssey:OdysseyText({Text = "•  " .. line, Size = 11, Wrap = true, Order = k, Sz = UDim2.new(1, 0, 0, 0), Auto = Enum.AutomaticSize.Y, Parent = block})
+                end
+            end
+        end
+        -- anything with a kind that isn't one of the four goes last under "Other"
+        for name, lines in pairs(by) do
+            local known = false
+            for _, g in ipairs(GROUPS) do if g[1] == name then known = true end end
+            if not known then
+                for k, line in ipairs(lines) do
+                    Odyssey:OdysseyText({Text = name .. ": " .. line, Size = 11, Color = C.muted, Wrap = true, Order = 100 + k, Sz = UDim2.new(1, 0, 0, 0),
+                        Auto = Enum.AutomaticSize.Y, Parent = card})
+                end
+            end
         end
     end
 
@@ -2140,18 +2222,23 @@ function Odyssey:CreateWindow(o)
         end
     end
 
-    -- Window:CreateUpdateLog({Version = "v1.1", Date = "Nov 5", Entries = {{Type = "Added", Text = "..."}, {Type = "Fixed", Text = "..."}}})
-    -- Kind = "Bug Fix" puts the whole log under Bug Fixes only
+    -- Window:CreateUpdateLog({Version = "v1.1", Date = "Nov 5", Entries = {{Type = "Added", Text = "..."}, {Type = "Removed", Text = "..."},
+    --     {Type = "Changed", Text = "..."}, {Type = "Fixed", Text = "..."}}})
+    -- A normal update goes in Full Updates as one card with an Added / Removed / Changed / Fixed spot each.
+    -- Kind = "Bug Fix" is a bug fix update: it goes in Bug Fixes instead
     function win:CreateUpdateLog(u)
         Odyssey:OdysseyAccess()
         u = u or {}
         table.insert(win._logs, u)
-        local fixes = {}
-        for _, e in ipairs(u.Entries or {}) do
-            if u.Kind == "Bug Fix" or tostring(e.Type) == "Fixed" then table.insert(fixes, e) end
+        local entries = u.Entries or {}
+        local n = #entries
+        if u.Kind == "Bug Fix" then
+            local fixes = {}
+            for _, e in ipairs(entries) do table.insert(fixes, {Type = e.Type or "Fixed", Text = e.Text}) end
+            logCard(win._fixes, {Version = u.Version, Date = u.Date, _label = "Bug fix update · " .. n .. " fix" .. (n == 1 and "" or "es")}, fixes)
+        else
+            logCard(win._updates, {Version = u.Version, Date = u.Date, _label = "Content update · " .. n .. " change" .. (n == 1 and "" or "s")}, entries)
         end
-        if u.Kind ~= "Bug Fix" then logCard(win._updates, u, u.Entries or {}) end
-        if #fixes > 0 then logCard(win._fixes, u, fixes) end
         emptyNote(win._updates, "No updates yet")
         emptyNote(win._fixes, "No bug fixes yet")
     end
@@ -2160,6 +2247,25 @@ function Odyssey:CreateWindow(o)
         d = d or {}
         win._discordCb = d.Callback
         if d.Label then win._discordBtn.Text = tostring(d.Label):gsub("Odyssey Discord Server", "Odyssey Hub") end
+    end
+
+    -- Window:SetGroup("Farming", {Title = "FARM STUFF", Order = 1})  -- rename / move a sidebar heading
+    -- Title = "" hides the heading. "Game", "Player" and "Menu" are the built-in ones (Menu is the one above Settings)
+    function win:SetGroup(name, opts)
+        Odyssey:OdysseyAccess()
+        win._groups = win._groups or {}
+        win._groups[tostring(name)] = win._groups[tostring(name)] or {}
+        for k, v in pairs(opts or {}) do win._groups[tostring(name)][k] = v end
+        Odyssey:OdysseySortTabs(win)
+    end
+
+    -- move a tab to another heading after it was made: Window:SetTabGroup(tab, "Extras")
+    function win:SetTabGroup(tab, group)
+        Odyssey:OdysseyAccess()
+        for _, p in ipairs(win._pages) do
+            if p == tab or p.api == tab or p.name == tab then p.group = group end
+        end
+        Odyssey:OdysseySortTabs(win)
     end
 
     function win:SetTier(t)
@@ -2185,11 +2291,9 @@ function Odyssey:CreateWindow(o)
     Odyssey:OdysseySettingsTab(win)
     Odyssey:OdysseyOpenPage(win, win._home)
 
-    -- shows which test build you're running, so you can tell GitHub served the new file
+    -- welcome popup, first time only
     task.delay(1, function()
-        win:Notify({Type = "Success", Title = "Odyssey UI · test " .. Odyssey.TestBuild, Content = "You're on test build " .. Odyssey.TestBuild .. ".", Duration = 8})
         if not Odyssey.Flags.HoloWelcomed then
-            task.wait(1.5)
             win:Notify({Title = "Welcome to Odyssey", Content = "Pick a tab on the left and turn on what you want, it starts right away. Use Search to find any setting. "
                 .. Odyssey:OdysseyKeyName(win.toggleKey) .. " hides the menu.", Duration = 12})
             Odyssey:OdysseySetFlag(win, "HoloWelcomed", true)
