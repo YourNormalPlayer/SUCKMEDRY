@@ -14,7 +14,8 @@ Odyssey.Flags = {}
 Odyssey.Version = "2.0 · test 16"
 Odyssey.TestBuild = 16
 
--- the Odyssey logo (downloaded once, saved in "Odyssey Hub/odyssey_logo.png")
+-- the Odyssey logo: the Roblox image (set LogoId to "" to use the GitHub copy instead)
+Odyssey.LogoId = "rbxassetid://132874750280832"
 Odyssey.LogoUrl = "https://raw.githubusercontent.com/YourNormalPlayer/SUCKMEDRY/refs/heads/main/odyssey_logo.png"
 
 -- ========== Settings ==========
@@ -1454,6 +1455,8 @@ end
 function Odyssey:OdysseyLogoImage(o)
     local own = tostring(o.Logo or o.Icon or "")
     if own ~= "" and own ~= "rbxassetid://0" then return own end
+    -- the Odyssey logo on Roblox
+    if (Odyssey.LogoId or "") ~= "" then return Odyssey.LogoId end
     local asset = getcustomasset or getsynasset
     if not (asset and writefile and readfile and isfile) then return nil end
     local path = "Odyssey Hub/odyssey_logo.png"
