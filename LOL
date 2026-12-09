@@ -1,5 +1,5 @@
 --[[
-    Odyssey UI · v2.0 · Ocean Steel
+    Odyssey UI · v2.0 · Odyssey Purple
     Drop-in for the old Holo library: same calls, new look.
 
     local Holo = loadstring(game:HttpGet(UI_URL))()
@@ -11,8 +11,11 @@
 
 local Odyssey = {}
 Odyssey.Flags = {}
-Odyssey.Version = "2.0 · test 15"
-Odyssey.TestBuild = 15
+Odyssey.Version = "2.0 · test 16"
+Odyssey.TestBuild = 16
+
+-- the Odyssey logo (downloaded once, saved in "Odyssey Hub/odyssey_logo.png")
+Odyssey.LogoUrl = "https://raw.githubusercontent.com/YourNormalPlayer/SUCKMEDRY/refs/heads/main/odyssey_logo.png"
 
 -- ========== Settings ==========
 
@@ -23,29 +26,29 @@ local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
 local LP = Players.LocalPlayer
 
--- Ocean Steel
+-- Odyssey Purple (matches the logo: black with neon purple)
 local C = {
-    side = Color3.fromRGB(32, 46, 60),      -- sidebar
-    main = Color3.fromRGB(64, 92, 119),     -- page
-    panel = Color3.fromRGB(48, 69, 90),     -- sections
-    item = Color3.fromRGB(40, 58, 76),      -- boxes inside sections
-    border = Color3.fromRGB(68, 89, 111),
-    hover = Color3.fromRGB(52, 71, 91),     -- active tab
-    text = Color3.fromRGB(237, 240, 243),
+    side = Color3.fromRGB(13, 8, 21),       -- sidebar
+    main = Color3.fromRGB(19, 12, 30),      -- page
+    panel = Color3.fromRGB(27, 17, 42),     -- sections
+    item = Color3.fromRGB(36, 23, 55),      -- boxes inside sections
+    border = Color3.fromRGB(66, 38, 104),
+    hover = Color3.fromRGB(48, 29, 74),     -- active tab / buttons
+    text = Color3.fromRGB(241, 236, 255),
     white = Color3.fromRGB(255, 255, 255),
-    muted = Color3.fromRGB(199, 209, 219),
-    dim = Color3.fromRGB(150, 165, 180),
-    accent = Color3.fromRGB(191, 227, 255),
-    dark = Color3.fromRGB(15, 28, 42),
+    muted = Color3.fromRGB(192, 179, 222),
+    dim = Color3.fromRGB(140, 124, 176),
+    accent = Color3.fromRGB(163, 86, 255),
+    dark = Color3.fromRGB(9, 5, 15),
     good = Color3.fromRGB(143, 240, 184),
     warn = Color3.fromRGB(245, 200, 76),
     bad = Color3.fromRGB(255, 122, 122),
-    danger = Color3.fromRGB(138, 11, 11),
+    danger = Color3.fromRGB(96, 18, 38),
 }
 
 -- badge per user type
 local TIERS = {
-    Free = {text = "FREE", bg = C.accent, fg = C.dark},
+    Free = {text = "FREE", bg = C.accent, fg = C.white},
     Paid = {text = "PAID", bg = Color3.fromRGB(245, 200, 76), fg = C.dark},
     Tester = {text = "TESTER", rainbow = true, fg = C.dark},
     Owner = {text = "OWNER", bg = Color3.fromRGB(138, 11, 11), fg = C.white},
@@ -341,7 +344,7 @@ function Odyssey:OdysseyBuildHeader(win)
         btn:SetAttribute("On", on)
         btn.BackgroundColor3 = on and C.accent or C.panel
         btn.BackgroundTransparency = on and 0 or 1
-        btn.TextColor3 = on and C.dark or C.muted
+        btn.TextColor3 = on and C.white or C.muted
         btn.FontFace = on and FONT_BOLD or FONT_MED
     end
     for i, it in ipairs(items) do
@@ -758,8 +761,8 @@ function Odyssey:OdysseyNameBlock(row, name, desc, rightSpace)
         AutomaticSize = Enum.AutomaticSize.Y, Parent = row})
     Odyssey:OdysseyList(holder, 1)
     Odyssey:OdysseyPad(holder, 5, 0, 5, 8)
-    local title = Odyssey:OdysseyText({Name = "Title", Text = tostring(name or ""), Size = 12, Color = C.text, Order = 1,
-        Sz = UDim2.new(1, -8, 0, 15), Parent = holder})
+    local title = Odyssey:OdysseyText({Name = "Title", Text = tostring(name or ""), Size = 12, Color = C.text, Order = 1, Wrap = true,
+        Sz = UDim2.new(1, -8, 0, 0), Auto = Enum.AutomaticSize.Y, Parent = holder})
     local d = Odyssey:OdysseyText({Name = "Desc", Text = tostring(desc or ""), Size = 10, Color = C.muted, Wrap = true, Order = 2,
         Sz = UDim2.new(1, -8, 0, 0), Auto = Enum.AutomaticSize.Y, Parent = holder})
     d.Visible = desc ~= nil and desc ~= ""
@@ -834,7 +837,7 @@ function Odyssey:OdysseyButton(page, o)
     local sec = Odyssey:OdysseyTarget(page, o)
     local row
     -- two buttons side by side
-    if o.SameRow and sec.lastButton and sec.lastButton.Parent then
+    if false and o.SameRow and sec.lastButton and sec.lastButton.Parent then
         local prev = sec.lastButton
         local pair = prev.Parent:IsA("Frame") and prev.Parent.Name == "Pair" and prev.Parent or nil
         if not pair then
@@ -851,25 +854,27 @@ function Odyssey:OdysseyButton(page, o)
     else
         row = Odyssey:OdysseyRow(sec, 28, true, true)
     end
-    local base = (o.Style == "Primary" and C.accent) or (o.Style == "Danger" and C.danger) or C.hover
-    local fg = (o.Style == "Primary" and C.dark) or C.white
+    -- every button is the same size; Primary just gets a purple edge, Danger a red one
+    local base = (o.Style == "Danger" and C.danger) or C.hover
+    local fg = C.white
     row.BackgroundColor3 = base
     row.BackgroundTransparency = 0
     for _, ch in ipairs(row:GetChildren()) do if ch:IsA("UIStroke") then ch:Destroy() end end
-    local bst = Odyssey:OdysseyStroke(row, o.Style == "Primary" and C.accent or (o.Style == "Danger" and Color3.fromRGB(170, 40, 40) or C.border))
+    local edge = o.Style == "Primary" and C.accent or (o.Style == "Danger" and Color3.fromRGB(170, 40, 70) or C.border)
+    local bst = Odyssey:OdysseyStroke(row, edge)
     local holder = Odyssey:OdysseyNew("Frame", {Name = "Text", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = row})
     local hl = Odyssey:OdysseyList(holder, 1)
     hl.HorizontalAlignment = Enum.HorizontalAlignment.Center
-    Odyssey:OdysseyPad(holder, 7, 10, 7, 10)
-    local title = Odyssey:OdysseyText({Name = "Title", Text = tostring(o.Name or ""), Font = FONT_MED, Size = 12, Color = fg, Order = 1,
-        AlignX = Enum.TextXAlignment.Center, Sz = UDim2.new(1, 0, 0, 15), Parent = holder})
+    Odyssey:OdysseyPad(holder, 6, 10, 6, 10)
+    local title = Odyssey:OdysseyText({Name = "Title", Text = tostring(o.Name or ""), Font = FONT_MED, Size = 12, Color = fg, Order = 1, Wrap = true,
+        AlignX = Enum.TextXAlignment.Center, Sz = UDim2.new(1, 0, 0, 0), Auto = Enum.AutomaticSize.Y, Parent = holder})
     local desc = Odyssey:OdysseyText({Name = "Desc", Text = tostring(o.Description or ""), Size = 10, Wrap = true, Order = 2,
-        Color = o.Style == "Primary" and C.dark or C.muted, AlignX = Enum.TextXAlignment.Center, Sz = UDim2.new(1, 0, 0, 0), Auto = Enum.AutomaticSize.Y, Parent = holder})
+        Color = C.muted, AlignX = Enum.TextXAlignment.Center, Sz = UDim2.new(1, 0, 0, 0), Auto = Enum.AutomaticSize.Y, Parent = holder})
     desc.Visible = (o.Description or "") ~= ""
     row.MouseEnter:Connect(function() Odyssey:OdysseyTween(row, 0.1, {BackgroundColor3 = base:Lerp(C.white, 0.1)}) bst.Color = C.accent end)
     row.MouseLeave:Connect(function()
         Odyssey:OdysseyTween(row, 0.1, {BackgroundColor3 = base})
-        bst.Color = o.Style == "Primary" and C.accent or (o.Style == "Danger" and Color3.fromRGB(170, 40, 40) or C.border)
+        bst.Color = edge
     end)
     row.MouseButton1Click:Connect(function()
         Odyssey:OdysseyTween(row, 0.05, {BackgroundColor3 = base:Lerp(C.white, 0.25)})
@@ -1024,11 +1029,16 @@ function Odyssey:OdysseyDropdown(page, o)
     local holder = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = row})
     Odyssey:OdysseyList(holder, 0)
     Odyssey:OdysseyPad(holder, 0, 0, 0, 0)
-    local top = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 28), AutomaticSize = Enum.AutomaticSize.Y,
+    local top = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
         LayoutOrder = 1, Parent = holder})
-    local _, desc = Odyssey:OdysseyNameBlock(top, o.Name, o.Description, 146)
-    local box = Odyssey:OdysseyNew("TextButton", {Text = "", AutoButtonColor = false, BackgroundColor3 = C.dark, Size = UDim2.new(0, 136, 0, 20),
-        AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 4), Parent = top})
+    Odyssey:OdysseyList(top, 0)
+    local nameHolder
+    local _, desc = Odyssey:OdysseyNameBlock(top, o.Name, o.Description, 0)
+    nameHolder = top:FindFirstChild("Text")
+    if nameHolder then nameHolder.LayoutOrder = 1 end
+    local boxRow = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), LayoutOrder = 2, Parent = top})
+    local box = Odyssey:OdysseyNew("TextButton", {Text = "", AutoButtonColor = false, BackgroundColor3 = C.dark, Size = UDim2.new(1, -16, 0, 22),
+        Position = UDim2.new(0, 8, 0, 2), Parent = boxRow})
     Odyssey:OdysseyCorner(box, 5)
     local boxSt = Odyssey:OdysseyStroke(box)
     local shown = Odyssey:OdysseyText({Text = "", Size = 10, Sz = UDim2.new(1, -24, 1, 0), Pos = UDim2.new(0, 8, 0, 0), Parent = box})
@@ -1440,16 +1450,91 @@ function Odyssey:OdysseyPinBottom(b)
     b.Position = UDim2.new(0, 9, 1, -9)
 end
 
+-- Logo image: the script's own rbxassetid, or the Odyssey logo from GitHub saved to a file (needs getcustomasset)
+function Odyssey:OdysseyLogoImage(o)
+    local own = tostring(o.Logo or o.Icon or "")
+    if own ~= "" and own ~= "rbxassetid://0" then return own end
+    local asset = getcustomasset or getsynasset
+    if not (asset and writefile and readfile and isfile) then return nil end
+    local path = "Odyssey Hub/odyssey_logo.png"
+    local ok, img = pcall(function()
+        if makefolder and isfolder and not isfolder("Odyssey Hub") then makefolder("Odyssey Hub") end
+        if not isfile(path) or #readfile(path) < 1000 then
+            local data = game:HttpGet(Odyssey.LogoUrl)
+            if type(data) ~= "string" or data:sub(2, 4) ~= "PNG" then return nil end
+            writefile(path, data)
+        end
+        return asset(path)
+    end)
+    return ok and img or nil
+end
+
 -- Pill button
 function Odyssey:OdysseyPill(parent, text, primary, order)
     local b = Odyssey:OdysseyNew("TextButton", {AutoButtonColor = false, BackgroundColor3 = primary and C.accent or C.dark,
         BackgroundTransparency = primary and 0 or 0.55, FontFace = primary and FONT_BOLD or FONT, TextSize = 10,
-        TextColor3 = primary and C.dark or C.white, Text = text, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 0, 24),
+        TextColor3 = C.white, Text = text, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 0, 24),
         LayoutOrder = order or 9, Parent = parent})
     Odyssey:OdysseyCorner(b, 5)
     if not primary then Odyssey:OdysseyStroke(b) end
     Odyssey:OdysseyPad(b, 0, 12, 0, 12)
     return b
+end
+
+-- Home defaults: any game gets a filled Overview (top stats + Session card) until its script sets its own
+function Odyssey:OdysseyHomeDefaults(win)
+    local start = os.clock()
+    local fps, frames, lastT = 60, 0, os.clock()
+    table.insert(win._conns, RunService.RenderStepped:Connect(function()
+        frames += 1
+        if os.clock() - lastT >= 1 then fps, frames, lastT = frames, 0, os.clock() end
+    end))
+    local gameName = win.subtitle
+    task.spawn(function()
+        local ok, info = pcall(function() return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId) end)
+        if ok and info and info.Name then gameName = info.Name end
+    end)
+    local function ping()
+        local ok, v = pcall(function() return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue() end)
+        return ok and math.floor(v + 0.5) or nil
+    end
+    local function clock(sec)
+        sec = math.floor(sec)
+        local h, m = math.floor(sec / 3600), math.floor(sec % 3600 / 60)
+        return h > 0 and ("%dh %02dm"):format(h, m) or ("%dm %02ds"):format(m, sec % 60)
+    end
+    local function players() return #Players:GetPlayers() .. " / " .. tostring(Players.MaxPlayers) end
+    local stats, card
+    task.defer(function()
+        if not win._statsCustom then
+            stats = win:SetHomeStats({{Name = "Game", Value = gameName or "-"}, {Name = "Players", Value = players()}, {Name = "Time here", Value = "0m 00s"}})
+            win._statsCustom = false
+        end
+        if not win._cardCustom then
+            card = win:SetHomeCard({Title = "Session", Rows = {{Name = "Server"}, {Name = "Time in server"}, {Name = "Ping"}, {Name = "FPS"}}})
+            win._cardCustom = false
+        end
+        local job = tostring(game.JobId)
+        job = job ~= "" and (job:sub(1, 8) .. "...") or "Studio"
+        while win.Gui and win.Gui.Parent do
+            pcall(function()
+                local up = clock(os.clock() - start)
+                local pg = ping()
+                if stats and not win._statsCustom then
+                    stats.Game:Set(gameName or "-")
+                    stats.Players:Set(players())
+                    stats["Time here"]:Set(up)
+                end
+                if card and not win._cardCustom then
+                    card.Server:Set(job)
+                    card["Time in server"]:Set(up)
+                    card.Ping:Set(pg and (pg .. " ms") or "-")
+                    card.FPS:Set(tostring(fps))
+                end
+            end)
+            task.wait(1)
+        end
+    end)
 end
 
 -- Build the Home page
@@ -1764,6 +1849,7 @@ function Odyssey:CreateWindow(o)
         _searchSections = {},
         _compact = false,
         _community = nil,   -- the new Home already has the Shop and Discord panels
+        subtitle = o.Subtitle,
     }
     Odyssey:OdysseyLoadConfig(win)
     if Odyssey.Flags.HoloToggleKey then win.toggleKey = Odyssey:OdysseyKeyFrom(Odyssey.Flags.HoloToggleKey) or win.toggleKey end
@@ -1793,22 +1879,20 @@ function Odyssey:CreateWindow(o)
     local side = Odyssey:OdysseyNew("Frame", {Name = "Sidebar", BackgroundColor3 = C.side, Size = UDim2.new(0, SIDE_W, 1, 0), Parent = root})
     Odyssey:OdysseyCorner(side, 7)
     Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.side, BorderSizePixel = 0, Size = UDim2.new(0, 8, 1, 0), Position = UDim2.new(1, -8, 0, 0), Parent = side})
-    local brand = Odyssey:OdysseyNew("Frame", {Name = "Brand", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 146), Parent = side})
+    local brand = Odyssey:OdysseyNew("Frame", {Name = "Brand", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 108), Parent = side})
     Odyssey:OdysseyText({Text = win.name, Font = FONT_BOLD, Size = 16, AlignX = Enum.TextXAlignment.Center, Pos = UDim2.new(0, 0, 0, 10),
         Sz = UDim2.new(1, 0, 0, 20), Parent = brand})
     Odyssey:OdysseyText({Text = tostring(o.Subtitle or "") .. "  ·  test " .. Odyssey.TestBuild, Size = 10, Color = C.muted, AlignX = Enum.TextXAlignment.Center,
         Pos = UDim2.new(0, 0, 0, 30), Sz = UDim2.new(1, 0, 0, 14), Parent = brand})
-    local logo = Odyssey:OdysseyNew("ImageLabel", {Name = "Logo", BackgroundColor3 = C.item, Image = tostring(o.Logo or o.Icon or ""),
-        ScaleType = Enum.ScaleType.Crop, Size = UDim2.new(0, 92, 0, 92), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 50), Parent = brand})
-    Odyssey:OdysseyCorner(logo, 14)
-    Odyssey:OdysseyStroke(logo)
-    if (o.Logo or o.Icon or "") == "" then
-        Odyssey:OdysseyText({Text = win.name:sub(1, 1):upper(), Font = FONT_BOLD, Size = 40, Color = C.accent, AlignX = Enum.TextXAlignment.Center,
-            Sz = UDim2.new(1, 0, 1, 0), Parent = logo})
-    end
+    local logo = Odyssey:OdysseyNew("ImageLabel", {Name = "Logo", BackgroundColor3 = C.dark, Image = "",
+        ScaleType = Enum.ScaleType.Crop, Size = UDim2.new(0, 54, 0, 54), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 48), Parent = brand})
+    Odyssey:OdysseyCorner(logo, 27)
+    Odyssey:OdysseyStroke(logo, C.accent)
+    local logoLetter = Odyssey:OdysseyText({Text = win.name:sub(1, 1):upper(), Font = FONT_BOLD, Size = 24, Color = C.accent, AlignX = Enum.TextXAlignment.Center,
+        Sz = UDim2.new(1, 0, 1, 0), Parent = logo})
     Odyssey:OdysseyDrag(brand, root, win)
     -- search
-    local sb = Odyssey:OdysseyNew("Frame", {Name = "Search", BackgroundColor3 = C.item, Size = UDim2.new(1, -16, 0, 24), Position = UDim2.new(0, 8, 0, 150), Parent = side})
+    local sb = Odyssey:OdysseyNew("Frame", {Name = "Search", BackgroundColor3 = C.item, Size = UDim2.new(1, -16, 0, 24), Position = UDim2.new(0, 8, 0, 112), Parent = side})
     Odyssey:OdysseyCorner(sb, 4)
     Odyssey:OdysseyStroke(sb)
     Odyssey:OdysseyText({Text = "⌕", Size = 13, Color = C.muted, Sz = UDim2.new(0, 18, 1, 0), Pos = UDim2.new(0, 4, 0, 0), AlignX = Enum.TextXAlignment.Center, Parent = sb})
@@ -1819,7 +1903,7 @@ function Odyssey:CreateWindow(o)
     -- tabs
     local tabs = Odyssey:OdysseyNew("ScrollingFrame", {Name = "Tabs", BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 2,
         ScrollBarImageColor3 = C.border, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-        Size = UDim2.new(1, -12, 1, -186), Position = UDim2.new(0, 6, 0, 182), Parent = side})
+        Size = UDim2.new(1, -12, 1, -148), Position = UDim2.new(0, 6, 0, 144), Parent = side})
     Odyssey:OdysseyList(tabs, 2)
     win._tabList = tabs
 
@@ -1879,14 +1963,20 @@ function Odyssey:CreateWindow(o)
     nl.VerticalAlignment = Enum.VerticalAlignment.Bottom
 
     -- open / close button
-    local orb = Odyssey:OdysseyNew("ImageButton", {Name = "Orb", AutoButtonColor = false, BackgroundColor3 = C.side, Image = tostring(o.Logo or o.Icon or ""),
+    local orb = Odyssey:OdysseyNew("ImageButton", {Name = "Orb", AutoButtonColor = false, BackgroundColor3 = C.dark, Image = "",
         ScaleType = Enum.ScaleType.Crop, Size = UDim2.new(0, 40, 0, 40), Position = UDim2.new(0, 12, 0, 60), Parent = gui})
-    Odyssey:OdysseyCorner(orb, 10)
-    Odyssey:OdysseyStroke(orb)
-    if (o.Logo or o.Icon or "") == "" then
-        Odyssey:OdysseyText({Text = win.name:sub(1, 1):upper(), Font = FONT_BOLD, Size = 20, Color = C.accent, AlignX = Enum.TextXAlignment.Center,
-            Sz = UDim2.new(1, 0, 1, 0), Parent = orb})
-    end
+    Odyssey:OdysseyCorner(orb, 20)
+    Odyssey:OdysseyStroke(orb, C.accent)
+    local orbLetter = Odyssey:OdysseyText({Text = win.name:sub(1, 1):upper(), Font = FONT_BOLD, Size = 18, Color = C.accent, AlignX = Enum.TextXAlignment.Center,
+        Sz = UDim2.new(1, 0, 1, 0), Parent = orb})
+    -- the Odyssey logo on the sidebar and the open button (a script's own Logo wins if it gives a real one)
+    task.spawn(function()
+        local img = Odyssey:OdysseyLogoImage(o)
+        if not img then return end
+        Odyssey:OdysseyAccess()
+        logo.Image, orb.Image = img, img
+        logoLetter.Visible, orbLetter.Visible = false, false
+    end)
     win.Orb = orb
     local moved = false
     do
@@ -1954,6 +2044,7 @@ function Odyssey:CreateWindow(o)
 
     function win:SetHomeStats(list)
         Odyssey:OdysseyAccess()
+        win._statsCustom = true
         for _, c in ipairs(win._statsFrame:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end
         local out = {}
         for i, s in ipairs(list or {}) do
@@ -1990,6 +2081,7 @@ function Odyssey:CreateWindow(o)
 
     function win:SetHomeCard(c)
         Odyssey:OdysseyAccess()
+        win._cardCustom = true
         c = c or {}
         local body = win._sessionBody
         for _, k in ipairs(body:GetChildren()) do
@@ -2084,6 +2176,7 @@ function Odyssey:CreateWindow(o)
 
     -- Home first, Settings last; scripts can add their own settings with Window.ExtraSettings = function(tab) ... end
     Odyssey:OdysseyBuildHome(win)
+    Odyssey:OdysseyHomeDefaults(win)
     emptyNote(win._updates, "No updates yet")
     emptyNote(win._fixes, "No bug fixes yet")
     Odyssey:OdysseySettingsTab(win)
