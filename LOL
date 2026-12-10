@@ -235,6 +235,12 @@ function Odyssey:OdysseyLoadConfig(win)
     end
     local data = read(Odyssey:OdysseyConfigPath(win))
     if not data and win.oldConfig then data = read(win.oldConfig) end
+    -- "Load config on join" off: only the menu's own settings come back, not the script's toggles
+    if data and data.HoloAutoLoad == false then
+        local keep = {}
+        for k, v in pairs(data) do if tostring(k):sub(1, 4) == "Holo" then keep[k] = v end end
+        data = keep
+    end
     for k, v in pairs(data or {}) do Odyssey.Flags[k] = v end
     win._loaded = data or {}
 end
@@ -2440,6 +2446,107 @@ end
 
 -- ========== Functions · Settings tab ==========
 
+-- UI sizes for Settings › UI Size
+local UI_SIZES = {Mobile = 60, Small = 80, Normal = 100, Large = 115, ["Extra Large"] = 130}
+
+-- Server hop: a public server of this game, fewest players first ("Asc") or most first ("Desc"), never the one you're in
+function Odyssey:OdysseyServerHop(win, order)
+    local TS = game:GetService("TeleportService")
+    local ok, err = pcall(function()
+        local url = ("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=%s&limit=100&excludeFullGames=true"):format(game.PlaceId, order)
+        local data = HttpService:JSONDecode(game:HttpGet(url))
+        for _, sv in ipairs(data.data or {}) do
+            if sv.id ~= game.JobId and (tonumber(sv.playing) or 0) < (tonumber(sv.maxPlayers) or 0) then
+                win:Notify({Content = ("Joining a server with %d/%d players"):format(sv.playing or 0, sv.maxPlayers or 0)})
+                TS:TeleportToPlaceInstance(game.PlaceId, sv.id, LP)
+                return
+            end
+        end
+        error("no other server with space")
+    end)
+    if not ok then win:Notify({Type = "Error", Title = "Server hop", Content = tostring(err):gsub("^.-:%d+: ", "")}) end
+end
+
+-- Blur identity: your name and display name show as "Hidden" on your screen only (leaderboard, nametags, Home tab)
+function Odyssey:OdysseyBlurIdentity(win, on)
+    win._blur = win._blur or {texts = {}, conns = {}}
+    local B = win._blur
+    local names = {LP.Name, LP.DisplayName, "@" .. LP.Name}
+    local function hide(t)
+        if not (t:IsA("TextLabel") or t:IsA("TextButton") or t:IsA("TextBox")) then return end
+        local txt = t.Text
+        local hit = false
+        for _, n in ipairs(names) do
+            if n ~= "" and txt:find(n, 1, true) then txt = txt:gsub(n:gsub("%p", "%%%0"), "Hidden") hit = true end
+        end
+        if hit then
+            if B.texts[t] == nil then B.texts[t] = t.Text end
+            t.Text = txt
+        end
+    end
+    for _, c in ipairs(B.conns) do pcall(function() c:Disconnect() end) end
+    B.conns = {}
+    if on then
+        local roots = {LP:FindFirstChild("PlayerGui"), win.Gui}
+        pcall(function() table.insert(roots, game:GetService("CoreGui")) end)
+        for _, r in ipairs(roots) do
+            if r then
+                for _, d in ipairs(r:GetDescendants()) do pcall(hide, d) end
+                table.insert(B.conns, r.DescendantAdded:Connect(function(d) task.defer(function() pcall(hide, d) end) end))
+            end
+        end
+        -- nametag over your head
+        local function tag(ch)
+            local h = ch and ch:WaitForChild("Humanoid", 5)
+            if h then B.tag = B.tag or h.DisplayDistanceType h.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None end
+        end
+        task.spawn(tag, LP.Character)
+        table.insert(B.conns, LP.CharacterAdded:Connect(tag))
+        -- names that change later (leaderboards refresh)
+        B.loop = true
+        task.spawn(function()
+            while B.loop and not win._dead do
+                for t in pairs(B.texts) do if t.Parent then pcall(hide, t) end end
+                task.wait(1)
+            end
+        end)
+    else
+        B.loop = false
+        for t, old in pairs(B.texts) do pcall(function() t.Text = old end) end
+        B.texts = {}
+        pcall(function()
+            local h = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+            if h and B.tag then h.DisplayDistanceType = B.tag end
+        end)
+    end
+end
+
+-- Compact layout: the sidebar shrinks to icons only
+function Odyssey:OdysseySetLayout(win, compact)
+    Odyssey:OdysseyAccess()
+    win._compactSide = compact
+    local w = compact and 46 or SIDE_W
+    local L = win._layoutParts
+    if not L then return end
+    L.side.Size = UDim2.new(0, w, 1, 0)
+    L.main.Size = UDim2.new(1, -w, 1, 0)
+    L.main.Position = UDim2.new(0, w, 0, 0)
+    for _, t in ipairs(L.brandTexts) do t.Visible = not compact end
+    L.logo.Size = compact and UDim2.new(0, 30, 0, 30) or UDim2.new(0, 54, 0, 54)
+    L.logo.Position = compact and UDim2.new(0.5, 0, 0, 10) or UDim2.new(0.5, 0, 0, 48)
+    L.logoCorner.CornerRadius = UDim.new(0, compact and 15 or 27)
+    L.brand.Size = UDim2.new(1, 0, 0, compact and 48 or 108)
+    L.search.Visible = not compact
+    L.tabs.Position = UDim2.new(0, 6, 0, compact and 52 or 144)
+    L.tabs.Size = UDim2.new(1, -12, 1, compact and -56 or -148)
+    for _, b in ipairs(L.tabs:GetChildren()) do
+        if b.Name == "GroupTitle" then b.Visible = not compact end
+        local lab = b:FindFirstChild("Label")
+        if lab then lab.Visible = not compact end
+    end
+    Odyssey:OdysseyRelayout(win, win._compact)
+end
+
 -- Built-in Settings tab
 function Odyssey:OdysseySettingsTab(win)
     local page = Odyssey:OdysseyPage(win, {Name = "Settings", Order = 1e9}, "tab")
@@ -2449,51 +2556,125 @@ function Odyssey:OdysseySettingsTab(win)
     page.api = tab
     page.button = Odyssey:OdysseyTabButton(win, "Settings", "⚙️", 10000)
     page.button.MouseButton1Click:Connect(function() Odyssey:OdysseyOpenPage(win, page) end)
+
     tab:CreateSection("Interface")
-    tab:CreateSlider({
+    local sizeNames = {"Mobile", "Small", "Normal", "Large", "Extra Large"}
+    tab:CreateDropdown({
         Name = "UI Size",
-        Range = {50, 150},
-        Increment = 5,
-        CurrentValue = win._autoScale or 100,
-        Suffix = "%",
-        Flag = "HoloScale",
+        Options = sizeNames,
+        CurrentOption = Odyssey.Flags.HoloSize or "Normal",
+        MultipleOptions = false,
+        Flag = "HoloSize",
         Callback = function(v)
-            if win.FitScale then win.FitScale(v / 100) else win.Scale.Scale = v / 100 end
+            if type(v) == "table" then v = v[1] end
+            local pct = UI_SIZES[v] or 100
+            win.Scale.Scale = pct / 100
+        end,
+    })
+    tab:CreateDropdown({
+        Name = "Layout",
+        Description = "Compact shrinks the sidebar to icons only",
+        Options = {"Sidebar", "Compact"},
+        CurrentOption = Odyssey.Flags.HoloLayout or "Sidebar",
+        MultipleOptions = false,
+        Flag = "HoloLayout",
+        Callback = function(v)
+            if type(v) == "table" then v = v[1] end
+            Odyssey:OdysseySetLayout(win, v == "Compact")
         end,
     })
     tab:CreateBind({
-        Name = "Show / hide key",
+        Name = "Toggle UI",
         CurrentKeybind = Odyssey:OdysseyKeyName(win.toggleKey),
         Flag = "HoloToggleKey",
         Callback = function() end,
     })
+    tab:CreateToggle({
+        Name = "Anti AFK",
+        Description = "Stops you getting kicked for being idle",
+        CurrentValue = false,
+        Flag = "HoloAntiAfk",
+        Callback = function(on) win._antiAfk = on end,
+    })
+    tab:CreateToggle({
+        Name = "Blur Identity",
+        Description = "Hides your username and display name on your screen only: leaderboard, nametag and the Home tab",
+        CurrentValue = false,
+        Flag = "HoloBlur",
+        Callback = function(on) Odyssey:OdysseyBlurIdentity(win, on) end,
+    })
     tab:CreateButton({
-        Name = "Close Odyssey",
-        Description = "Stops the script and removes the menu",
+        Name = "Destroy UI",
+        Description = "Removes the menu, its tooltips and its notifications",
         Style = "Danger",
         Callback = function()
-            Odyssey:OdysseyConfirm(win, {Title = "Close Odyssey?", Content = "Everything stops. Run the script again to get it back.",
-                ConfirmText = "Close", OnConfirm = function() win:Destroy() end})
+            Odyssey:OdysseyConfirm(win, {Title = "Destroy UI?", Content = "Everything stops. Run the script again to get it back.",
+                ConfirmText = "Destroy", OnConfirm = function() win:Destroy() end})
         end,
     })
+
     tab:Side("Right")
-    tab:CreateSection("Config")
-    tab:CreateParagraph({Title = "Saved settings", Content = "Every toggle, slider and dropdown saves by itself to " .. Odyssey:OdysseyConfigPath(win)})
+    tab:CreateSection("Server")
     tab:CreateButton({
-        Name = "Reset settings",
-        Description = "Clears the saved file. Run the script again after",
+        Name = "Rejoin Server",
         Callback = function()
-            Odyssey:OdysseyConfirm(win, {Title = "Reset settings?", Content = "Your saved toggles and picks are cleared.", ConfirmText = "Reset",
+            local TS = game:GetService("TeleportService")
+            if #Players:GetPlayers() <= 1 then TS:Teleport(game.PlaceId, LP) else TS:TeleportToPlaceInstance(game.PlaceId, game.JobId, LP) end
+        end,
+    })
+    tab:CreateButton({
+        Name = "Server Hop (Ascending)",
+        Description = "Goes to the emptiest server",
+        Callback = function() task.spawn(function() Odyssey:OdysseyServerHop(win, "Asc") end) end,
+    })
+    tab:CreateButton({
+        Name = "Server Hop (Descending)",
+        Description = "Goes to the fullest server with a free spot",
+        Callback = function() task.spawn(function() Odyssey:OdysseyServerHop(win, "Desc") end) end,
+    })
+
+    tab:CreateSection("Config")
+    tab:CreateToggle({
+        Name = "Load config on join",
+        Description = "Turns your saved toggles back on when you run the script",
+        CurrentValue = Odyssey.Flags.HoloAutoLoad ~= false,
+        Flag = "HoloAutoLoad",
+        Callback = function() end,
+    })
+    tab:CreateParagraph({Title = "Save folder", Content = Odyssey:OdysseyConfigPath(win)})
+    tab:CreateButton({
+        Name = "Save config",
+        Callback = function()
+            Odyssey:OdysseySaveConfig(win)
+            task.delay(0.8, function() win:Notify({Type = "Success", Content = "Config saved"}) end)
+        end,
+    })
+    tab:CreateButton({
+        Name = "Delete config",
+        Description = "Clears the saved file. Run the script again after",
+        Style = "Danger",
+        Callback = function()
+            Odyssey:OdysseyConfirm(win, {Title = "Delete config?", Content = "Your saved toggles and picks are cleared.", ConfirmText = "Delete",
                 OnConfirm = function()
                     pcall(function() if delfile then delfile(Odyssey:OdysseyConfigPath(win)) else writefile(Odyssey:OdysseyConfigPath(win), "{}") end end)
                     win._saveGen = (win._saveGen or 0) + 1000
                     win._noSave = true
-                    win:Notify({Type = "Success", Content = "Settings cleared · run the script again"})
+                    win:Notify({Type = "Success", Content = "Config deleted · run the script again"})
                 end})
         end,
     })
     tab:Side("Left")
     win._settings = page
+
+    -- anti AFK: a fake click whenever Roblox says you went idle
+    table.insert(win._conns, LP.Idled:Connect(function()
+        if not win._antiAfk then return end
+        pcall(function()
+            local vu = game:GetService("VirtualUser")
+            vu:CaptureController()
+            vu:ClickButton2(Vector2.new())
+        end)
+    end))
     return page
 end
 
@@ -2555,6 +2736,8 @@ function Odyssey:CreateWindow(o)
     Odyssey:OdysseyStroke(logo, C.accent)
     local logoLetter = Odyssey:OdysseyText({Text = win.name:sub(1, 1):upper(), Font = FONT_BOLD, Size = 24, Color = C.accent, AlignX = Enum.TextXAlignment.Center,
         Sz = UDim2.new(1, 0, 1, 0), Parent = logo})
+    local brandTexts = {}
+    for _, t in ipairs(brand:GetChildren()) do if t:IsA("TextLabel") then table.insert(brandTexts, t) end end
     Odyssey:OdysseyDrag(brand, root, win)
     -- search
     local sb = Odyssey:OdysseyNew("Frame", {Name = "Search", BackgroundColor3 = C.item, Size = UDim2.new(1, -16, 0, 24), Position = UDim2.new(0, 8, 0, 112), Parent = side})
@@ -2584,6 +2767,8 @@ function Odyssey:CreateWindow(o)
     -- main
     local main = Odyssey:OdysseyNew("Frame", {Name = "Main", BackgroundTransparency = 1, Size = UDim2.new(1, -SIDE_W, 1, 0),
         Position = UDim2.new(0, SIDE_W, 0, 0), Parent = root})
+    win._layoutParts = {side = side, main = main, brand = brand, brandTexts = brandTexts, logo = logo, logoCorner = logo:FindFirstChildOfClass("UICorner"),
+        search = sb, tabs = tabs}
     local head = Odyssey:OdysseyNew("Frame", {Name = "Header", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), Parent = main})
     Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.border, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 1), Position = UDim2.new(0, 0, 1, -1), Parent = head})
     Odyssey:OdysseyDrag(head, root, win)
@@ -2686,7 +2871,8 @@ function Odyssey:CreateWindow(o)
         local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
         local fit = math.min(1, (vp.X - 24) / W, (vp.Y - 24) / H)
         win._autoScale = math.floor(math.clamp(fit, 0.5, 1) * 100 / 5 + 0.5) * 5
-        local saved = tonumber(Odyssey.Flags.HoloScale)
+        local named = UI_SIZES[tostring(Odyssey.Flags.HoloSize or "")]
+        local saved = named or tonumber(Odyssey.Flags.HoloScale)
         win.Scale.Scale = (saved or win._autoScale) / 100
     end)
 
@@ -2945,6 +3131,8 @@ function Odyssey:CreateWindow(o)
     emptyNote(win._fixes, "No bug fixes yet")
     Odyssey:OdysseySettingsTab(win)
     Odyssey:OdysseyOpenPage(win, win._home)
+    -- saved look comes back
+    if Odyssey.Flags.HoloLayout == "Compact" then task.defer(function() Odyssey:OdysseySetLayout(win, true) end) end
 
     -- welcome popup, first time only
     task.delay(1, function()
