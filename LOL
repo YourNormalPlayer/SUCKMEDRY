@@ -1586,10 +1586,12 @@ function Odyssey:OdysseyHomeDefaults(win)
     local function players() return #Players:GetPlayers() .. " / " .. tostring(Players.MaxPlayers) end
     local stats, card
     task.defer(function()
-        if not win._statsCustom then
-            stats = win:SetHomeStats({{Name = "Game", Value = gameName or "-"}, {Name = "Players", Value = players()}, {Name = "Time here", Value = "0m 00s"}})
-            win._statsCustom = false
-        end
+        -- Game, Players and Time here are always on; a script's own squares go after them
+        stats = {
+            Game = win:AddHomeStat({Name = "Game", Value = gameName or "-", _default = true}),
+            Players = win:AddHomeStat({Name = "Players", Value = players(), _default = true}),
+            ["Time here"] = win:AddHomeStat({Name = "Time here", Value = "0m 00s", _default = true}),
+        }
         if not win._cardCustom then
             card = win:SetHomeCard({Title = "Session", Rows = {{Name = "Server"}, {Name = "Time in server"}, {Name = "Ping"}, {Name = "FPS"}}})
             win._cardCustom = false
@@ -1600,10 +1602,11 @@ function Odyssey:OdysseyHomeDefaults(win)
             pcall(function()
                 local up = clock(os.clock() - start)
                 local pg = ping()
-                if stats and not win._statsCustom then
-                    stats.Game:Set(gameName or "-")
-                    stats.Players:Set(players())
-                    stats["Time here"]:Set(up)
+                if stats then
+                    -- a script that makes its own square with the same name takes that one over
+                    if not stats.Game.custom then stats.Game:Set(gameName or "-") end
+                    if not stats.Players.custom then stats.Players:Set(players()) end
+                    if not stats["Time here"].custom then stats["Time here"]:Set(up) end
                 end
                 if card and not win._cardCustom then
                     card.Server:Set(job)
@@ -2910,7 +2913,8 @@ function Odyssey:CreateWindow(o)
     local function fitStats()
         local n = 0
         for _, c in ipairs(win._statsFrame:GetChildren()) do if c:IsA("Frame") then n += 1 end end
-        local cols = n <= 4 and math.max(n, 1) or (n % 4 == 0 and 4 or 3)
+        -- 3 squares a row at most, the 4th starts the 2nd row (left to right)
+        local cols = math.clamp(n, 1, 3)
         local rows = math.max(1, math.ceil(n / cols))
         local h = n == 0 and 0 or (rows * 46 + (rows - 1) * 6)
         win._statsGrid.CellSize = UDim2.new(1 / cols, -math.ceil(6 * (cols - 1) / cols), 0, 46)
@@ -2949,27 +2953,43 @@ function Odyssey:CreateWindow(o)
         return el
     end
 
-    -- Window:AddHomeStat({Name = "Coins", Value = "0"}) adds one more square (returns it so you can :Set() it later)
+    -- Window:AddHomeStat({Name = "Coins", Value = "0"}) adds one more square after Game, Players and Time here
+    -- (returns it so you can :Set() it later). Using a default's name (like "Players") takes that square over instead of adding a 2nd one
+    win._statEls = {}
     function win:AddHomeStat(s)
         Odyssey:OdysseyAccess()
-        if not win._statsCustom then
-            for _, c in ipairs(win._statsFrame:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end
-            win._statsCustom = true
+        s = s or {}
+        local name = tostring(s.Name or "")
+        local ex = win._statEls[name]
+        if ex then
+            if not s._default then
+                ex.custom = true
+                if s.Value ~= nil then ex:Set(s.Value) end
+            end
+            return ex
         end
         local n = 0
-        for _, c in ipairs(win._statsFrame:GetChildren()) do if c:IsA("Frame") then n += 1 end end
-        local el = statSquare(s or {}, n + 1)
+        for _ in pairs(win._statEls) do n += 1 end
+        local el = statSquare(s, s._default and n + 1 or 100 + n)
+        el.default = s._default and true or false
+        local destroy = el.Destroy
+        function el:Destroy()
+            win._statEls[name] = nil
+            destroy(el)
+        end
+        win._statEls[name] = el
         fitStats()
         return el
     end
 
+    -- Window:SetHomeStats({...}) replaces the script's own squares (Game, Players and Time here stay)
     function win:SetHomeStats(list)
         Odyssey:OdysseyAccess()
-        win._statsCustom = true
-        for _, c in ipairs(win._statsFrame:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end
+        for _, el in pairs(table.clone(win._statEls)) do
+            if el.default then el.custom = false else el:Destroy() end
+        end
         local out = {}
-        for i, s in ipairs(list or {}) do out[s.Name] = statSquare(s, i) end
-        fitStats()
+        for _, st in ipairs(list or {}) do out[st.Name] = win:AddHomeStat(st) end
         return out
     end
 
