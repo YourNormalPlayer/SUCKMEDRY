@@ -1,0 +1,990 @@
+-- Odyssey Converter v1.0
+-- Top box: paste the text or a link to it, the format shows as "Detected".
+-- Bottom box (read only): pick what to convert to, press Convert, then Copy or Save file.
+-- Saves go in the "Odyssey Converter" folder.
+
+local Odyssey = {}
+
+-- Your code goes here ------------------------------------------------------
+
+-- What shows in the "Convert to" dropdown (Just wires and Just structures are 2 different ones)
+Odyssey.Formats = {
+    "Full build",
+    "Just structures",
+    "Just wires",
+}
+
+-- Gets the input text. Return the format name (and optionally a short info line, like "412 structures · 86 wires").
+-- Return nil if you don't know the format.
+function Odyssey:OdysseyDetect(text)
+    return nil
+end
+
+-- Gets the input text, the format picked in the dropdown and the detected format.
+-- Return the converted text (and optionally a short info line for under the output box).
+function Odyssey:OdysseyConvert(text, target, detected)
+    return nil
+end
+
+------------------------------------------------------------------------------
+
+Odyssey.Version = "1.0"
+Odyssey.Folder = "Odyssey Converter"
+Odyssey.Support = "IHateSchool" -- shows when a file can't be converted
+Odyssey.LogoId = "rbxassetid://132874750280832"
+Odyssey.ToggleKey = Enum.KeyCode.RightControl
+Odyssey.ShowMax = 16000 -- Roblox stops drawing text past about 16k characters, Copy and Save still get all of it
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+local LP = Players.LocalPlayer
+
+local W, H = 560, 558
+
+local C = {
+    back = Color3.fromRGB(19, 12, 30),
+    head = Color3.fromRGB(13, 8, 21),
+    card = Color3.fromRGB(27, 17, 42),
+    item = Color3.fromRGB(36, 23, 55),
+    box = Color3.fromRGB(9, 5, 15),
+    border = Color3.fromRGB(66, 38, 104),
+    line = Color3.fromRGB(44, 26, 69),
+    hover = Color3.fromRGB(48, 29, 74),
+    text = Color3.fromRGB(241, 236, 255),
+    muted = Color3.fromRGB(192, 179, 222),
+    dim = Color3.fromRGB(140, 124, 176),
+    accent = Color3.fromRGB(163, 86, 255),
+    link = Color3.fromRGB(192, 138, 255),
+    good = Color3.fromRGB(143, 240, 184),
+    warn = Color3.fromRGB(245, 200, 76),
+    bad = Color3.fromRGB(255, 122, 122),
+    white = Color3.fromRGB(255, 255, 255),
+}
+
+local FONT, FONT_MED, FONT_BOLD, FONT_MONO
+do
+    local ok = pcall(function()
+        FONT = Font.new("rbxasset://fonts/families/Roboto.json", Enum.FontWeight.Regular)
+        FONT_MED = Font.new("rbxasset://fonts/families/Roboto.json", Enum.FontWeight.Medium)
+        FONT_BOLD = Font.new("rbxasset://fonts/families/Roboto.json", Enum.FontWeight.Bold)
+        FONT_MONO = Font.new("rbxasset://fonts/families/RobotoMono.json", Enum.FontWeight.Regular)
+    end)
+    if not ok then
+        FONT = Font.fromEnum(Enum.Font.Gotham)
+        FONT_MED = Font.fromEnum(Enum.Font.GothamMedium)
+        FONT_BOLD = Font.fromEnum(Enum.Font.GothamBold)
+        FONT_MONO = Font.fromEnum(Enum.Font.Code)
+    end
+end
+
+Odyssey.Source = ""      -- the text being converted (what the link loaded, or what's in the box)
+Odyssey.FromLink = false
+Odyssey.Detected = nil
+Odyssey.Target = Odyssey.Formats[1]
+Odyssey.Output = ""
+Odyssey.Conns = {}
+Odyssey.Gen = 0
+
+-- Helpers
+function Odyssey:OdysseyNew(class, props)
+    local o = Instance.new(class)
+    for k, v in pairs(props or {}) do
+        if k ~= "Parent" then o[k] = v end
+    end
+    if props and props.Parent then o.Parent = props.Parent end
+    return o
+end
+
+function Odyssey:OdysseyCorner(o, r)
+    return Odyssey:OdysseyNew("UICorner", {
+        CornerRadius = UDim.new(0, r or 6),
+        Parent = o,
+    })
+end
+
+function Odyssey:OdysseyStroke(o, color)
+    return Odyssey:OdysseyNew("UIStroke", {
+        Color = color or C.border,
+        Thickness = 1,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+        Parent = o,
+    })
+end
+
+function Odyssey:OdysseyRow(parent, gap, align)
+    return Odyssey:OdysseyNew("UIListLayout", {
+        FillDirection = Enum.FillDirection.Horizontal,
+        Padding = UDim.new(0, gap or 6),
+        HorizontalAlignment = align or Enum.HorizontalAlignment.Left,
+        VerticalAlignment = Enum.VerticalAlignment.Center,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Parent = parent,
+    })
+end
+
+function Odyssey:OdysseyLabel(props)
+    return Odyssey:OdysseyNew("TextLabel", {
+        BackgroundTransparency = 1,
+        FontFace = props.Font or FONT,
+        TextSize = props.Size or 12,
+        TextColor3 = props.Color or C.text,
+        Text = props.Text or "",
+        TextXAlignment = props.AlignX or Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Center,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Size = props.Sz or UDim2.new(1, 0, 1, 0),
+        Position = props.Pos or UDim2.new(),
+        AutomaticSize = props.Auto or Enum.AutomaticSize.None,
+        LayoutOrder = props.Order or 0,
+        Parent = props.Parent,
+    })
+end
+
+function Odyssey:OdysseyButton(parent, text, width, order, primary)
+    local b = Odyssey:OdysseyNew("TextButton", {
+        AutoButtonColor = false,
+        BackgroundColor3 = primary and C.accent or C.item,
+        FontFace = primary and FONT_BOLD or FONT,
+        TextSize = 12,
+        TextColor3 = primary and C.white or C.text,
+        Text = text,
+        Size = UDim2.new(0, width, 0, 24),
+        LayoutOrder = order or 0,
+        Parent = parent,
+    })
+    Odyssey:OdysseyCorner(b, 5)
+    if not primary then Odyssey:OdysseyStroke(b) end
+    local base = b.BackgroundColor3
+    b.MouseEnter:Connect(function() b.BackgroundColor3 = primary and Color3.fromRGB(180, 115, 255) or C.hover end)
+    b.MouseLeave:Connect(function() b.BackgroundColor3 = base end)
+    return b
+end
+
+-- a rounded tag that grows with its text but never past maxW
+function Odyssey:OdysseyPill(parent, text, maxW, order)
+    local p = Odyssey:OdysseyNew("Frame", {
+        BackgroundColor3 = C.item,
+        AutomaticSize = Enum.AutomaticSize.X,
+        Size = UDim2.new(0, 0, 0, 22),
+        LayoutOrder = order or 0,
+        Parent = parent,
+    })
+    Odyssey:OdysseyCorner(p, 11)
+    local stroke = Odyssey:OdysseyStroke(p)
+    Odyssey:OdysseyNew("UIPadding", {
+        PaddingLeft = UDim.new(0, 9),
+        PaddingRight = UDim.new(0, 9),
+        Parent = p,
+    })
+    Odyssey:OdysseyRow(p, 6)
+    local dot = Odyssey:OdysseyNew("Frame", {
+        BackgroundColor3 = C.dim,
+        Size = UDim2.new(0, 6, 0, 6),
+        LayoutOrder = 1,
+        Parent = p,
+    })
+    Odyssey:OdysseyCorner(dot, 3)
+    local label = Odyssey:OdysseyLabel({
+        Text = text,
+        Size = 11,
+        Color = C.muted,
+        Sz = UDim2.new(0, 0, 1, 0),
+        Auto = Enum.AutomaticSize.X,
+        Order = 2,
+        Parent = p,
+    })
+    label.RichText = true
+    Odyssey:OdysseyNew("UISizeConstraint", {
+        MaxSize = Vector2.new(maxW - 33, 22),
+        Parent = label,
+    })
+    return {frame = p, stroke = stroke, dot = dot, label = label}
+end
+
+function Odyssey:OdysseySetPill(pill, text, color, showDot)
+    pill.label.Text = text
+    pill.label.TextColor3 = color
+    pill.dot.Visible = showDot ~= false
+    pill.dot.BackgroundColor3 = color
+    pill.stroke.Color = color == C.muted and C.border or color:Lerp(C.card, 0.45)
+    pill.frame.BackgroundColor3 = color == C.muted and C.item or color:Lerp(C.card, 0.85)
+end
+
+-- small padlock made of frames (lock glyphs show as boxes in Roblox fonts)
+function Odyssey:OdysseyLock(parent, order)
+    local f = Odyssey:OdysseyNew("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(0, 8, 0, 10),
+        LayoutOrder = order or 0,
+        Parent = parent,
+    })
+    local shackle = Odyssey:OdysseyNew("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(0, 6, 0, 8),
+        Position = UDim2.new(0, 1, 0, 0),
+        Parent = f,
+    })
+    Odyssey:OdysseyCorner(shackle, 3)
+    local s = Odyssey:OdysseyStroke(shackle, C.dim)
+    s.Thickness = 1.4
+    local body = Odyssey:OdysseyNew("Frame", {
+        BackgroundColor3 = C.dim,
+        BorderSizePixel = 0,
+        Size = UDim2.new(0, 8, 0, 5),
+        Position = UDim2.new(0, 0, 1, -5),
+        Parent = f,
+    })
+    Odyssey:OdysseyCorner(body, 1)
+    return f
+end
+
+-- chevron made of 2 bars
+function Odyssey:OdysseyChevron(parent)
+    local f = Odyssey:OdysseyNew("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(0, 10, 0, 6),
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -9, 0.5, 0),
+        Parent = parent,
+    })
+    for i, rot in ipairs({45, -45}) do
+        Odyssey:OdysseyNew("Frame", {
+            BackgroundColor3 = C.muted,
+            BorderSizePixel = 0,
+            Size = UDim2.new(0, 7, 0, 2),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0, i == 1 and 3 or 7, 0.5, 0),
+            Rotation = rot,
+            Parent = f,
+        })
+    end
+    return f
+end
+
+function Odyssey:OdysseyGuiParent()
+    local ok, h = pcall(function() return gethui and gethui() end)
+    if ok and h then return h end
+    local ok2, cg = pcall(function() return game:GetService("CoreGui") end)
+    if ok2 and cg then
+        local test = pcall(function()
+            local f = Instance.new("Folder")
+            f.Parent = cg
+            f:Destroy()
+        end)
+        if test then return cg end
+    end
+    return LP:WaitForChild("PlayerGui")
+end
+
+function Odyssey:OdysseyDrag(handle, target)
+    local dragging, start, startPos
+    handle.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging, start, startPos = true, i.Position, target.Position
+            i.Changed:Connect(function()
+                if i.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    table.insert(Odyssey.Conns, UIS.InputChanged:Connect(function(i)
+        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            local d = i.Position - start
+            target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end))
+end
+
+function Odyssey:OdysseySize(n)
+    if n < 1024 then return n .. " B" end
+    if n < 1024 * 1024 then return ("%.1f KB"):format(n / 1024) end
+    return ("%.1f MB"):format(n / 1024 / 1024)
+end
+
+function Odyssey:OdysseyComma(n)
+    local s = tostring(n)
+    local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+    return (out:gsub("^,", ""))
+end
+
+-- Links
+-- turns page links into the raw text link (Pastebin, GitHub, Gist)
+function Odyssey:OdysseyRawLink(url)
+    url = url:gsub("%s", "")
+    local pb = url:match("^https?://pastebin%.com/([%w]+)$")
+    if pb then return "https://pastebin.com/raw/" .. pb end
+    local user, repo, rest = url:match("^https?://github%.com/([^/]+)/([^/]+)/blob/(.+)$")
+    if user then return ("https://raw.githubusercontent.com/%s/%s/%s"):format(user, repo, rest) end
+    local gist = url:match("^https?://gist%.github%.com/(.+)$")
+    if gist and not gist:find("/raw") then return "https://gist.githubusercontent.com/" .. gist .. "/raw" end
+    return url
+end
+
+function Odyssey:OdysseyIsLink(text)
+    local t = text:gsub("^%s+", ""):gsub("%s+$", "")
+    return t:match("^https?://%S+$") ~= nil, t
+end
+
+function Odyssey:OdysseyFetch(url)
+    local ok, body = pcall(function() return game:HttpGet(Odyssey:OdysseyRawLink(url)) end)
+    if ok and type(body) == "string" and body ~= "" then return body end
+    return nil, ok and "the link was empty" or tostring(body):gsub("^.-:%d+: ", "")
+end
+
+-- Input
+function Odyssey:OdysseyShowInputInfo(text, color)
+    Odyssey.UI.inInfo.Text = text
+    Odyssey.UI.inInfo.TextColor3 = color or C.dim
+    Odyssey.UI.inSize.Text = Odyssey.Source ~= "" and Odyssey:OdysseySize(#Odyssey.Source) or ""
+end
+
+-- reads the top box: loads links, then works out the format
+function Odyssey:OdysseyReadInput()
+    Odyssey.Gen += 1
+    local gen = Odyssey.Gen
+    local U = Odyssey.UI
+    local raw = U.input.Text
+    local isLink, url = Odyssey:OdysseyIsLink(raw)
+    Odyssey.Detected = nil
+    if raw:gsub("%s", "") == "" then
+        Odyssey.Source = ""
+        Odyssey.FromLink = false
+        Odyssey:OdysseySetPill(U.detected, "Waiting for text", C.muted)
+        Odyssey:OdysseyShowInputInfo("")
+        Odyssey:OdysseyRefreshOptions()
+        return
+    end
+    if isLink then
+        Odyssey:OdysseySetPill(U.detected, "Loading link…", C.warn)
+        Odyssey:OdysseyShowInputInfo("Loading…", C.warn)
+        local body, err = Odyssey:OdysseyFetch(url)
+        if gen ~= Odyssey.Gen then return end
+        if not body then
+            Odyssey.Source = ""
+            Odyssey.FromLink = false
+            Odyssey:OdysseySetPill(U.detected, "Link didn't load", C.bad)
+            Odyssey:OdysseyShowInputInfo("Couldn't load the link: " .. tostring(err), C.bad)
+            U.inInfo.RichText = false
+            Odyssey:OdysseyRefreshOptions()
+            return
+        end
+        Odyssey.Source = body
+        Odyssey.FromLink = true
+    else
+        Odyssey.Source = raw
+        Odyssey.FromLink = false
+    end
+    local ok, fmt, info = pcall(function() return Odyssey:OdysseyDetect(Odyssey.Source) end)
+    if gen ~= Odyssey.Gen then return end
+    if ok and fmt then
+        Odyssey.Detected = tostring(fmt)
+        Odyssey:OdysseySetPill(U.detected, "Detected: <b>" .. Odyssey.Detected .. "</b>", C.good)
+    else
+        Odyssey:OdysseySetPill(U.detected, ok and "Unknown format" or "Detect error", C.bad)
+        info = Odyssey:OdysseyHelpLine(ok and "Format not known" or tostring(fmt):gsub("^.-:%d+: ", ""))
+    end
+    local parts = {}
+    if Odyssey.FromLink then table.insert(parts, '<font color="#8FF0B8">Loaded from link</font>') end
+    if info and tostring(info) ~= "" then table.insert(parts, tostring(info)) end
+    U.inInfo.RichText = true
+    Odyssey:OdysseyShowInputInfo(table.concat(parts, " · "), Odyssey.Detected and C.dim or C.bad)
+    Odyssey:OdysseyRefreshOptions()
+end
+
+-- Dropdown
+function Odyssey:OdysseyRefreshOptions()
+    local U = Odyssey.UI
+    for _, c in ipairs(U.list:GetChildren()) do
+        if c:IsA("TextButton") then c:Destroy() end
+    end
+    for i, name in ipairs(Odyssey.Formats) do
+        local same = Odyssey.Detected ~= nil and name == Odyssey.Detected
+        local picked = name == Odyssey.Target
+        local b = Odyssey:OdysseyNew("TextButton", {
+            AutoButtonColor = false,
+            BackgroundColor3 = C.hover,
+            BackgroundTransparency = picked and 0 or 1,
+            Text = "",
+            Size = UDim2.new(1, 0, 0, 26),
+            LayoutOrder = i,
+            ZIndex = 21,
+            Parent = U.list,
+        })
+        Odyssey:OdysseyCorner(b, 4)
+        local nameLabel = Odyssey:OdysseyLabel({
+            Text = name,
+            Size = 12,
+            Color = same and C.dim or C.text,
+            Sz = UDim2.new(1, same and -86 or -16, 1, 0),
+            Pos = UDim2.new(0, 8, 0, 0),
+            Parent = b,
+        })
+        nameLabel.ZIndex = 22
+        if same then
+            local tag = Odyssey:OdysseyLabel({
+                Text = "same as input",
+                Size = 9,
+                Color = C.dim,
+                AlignX = Enum.TextXAlignment.Right,
+                Sz = UDim2.new(0, 72, 1, 0),
+                Pos = UDim2.new(1, -78, 0, 0),
+                Parent = b,
+            })
+            tag.ZIndex = 22
+        end
+        b.MouseEnter:Connect(function() if not picked then b.BackgroundTransparency = 0.5 end end)
+        b.MouseLeave:Connect(function() if not picked then b.BackgroundTransparency = 1 end end)
+        b.MouseButton1Click:Connect(function()
+            if same then return end
+            Odyssey.Target = name
+            U.ddText.Text = name
+            Odyssey:OdysseyOpenList(false)
+            Odyssey:OdysseyRefreshOptions()
+        end)
+    end
+    -- a picked format that's now the same as the input moves to the first other one
+    if Odyssey.Target == Odyssey.Detected then
+        for _, name in ipairs(Odyssey.Formats) do
+            if name ~= Odyssey.Detected then
+                Odyssey.Target = name
+                U.ddText.Text = name
+                Odyssey:OdysseyRefreshOptions()
+                return
+            end
+        end
+    end
+end
+
+-- the list sits on the window itself (above both cards) and opens right under the dropdown
+function Odyssey:OdysseyOpenList(open)
+    local U = Odyssey.UI
+    if open then
+        local sc = U.scale.Scale
+        local rel = (U.dd.AbsolutePosition - U.root.AbsolutePosition) / sc
+        U.list.Position = UDim2.new(0, rel.X, 0, rel.Y + U.dd.AbsoluteSize.Y / sc + 4)
+        U.list.Size = UDim2.new(0, U.dd.AbsoluteSize.X / sc, 0, #Odyssey.Formats * 26 + (#Odyssey.Formats - 1) * 2 + 6)
+    end
+    U.list.Visible = open
+    U.blocker.Visible = open
+end
+
+-- Output
+function Odyssey:OdysseyHelpLine(reason)
+    return reason .. ' · <font color="#C08AFF">Can\'t convert it? DM ' .. Odyssey.Support .. '</font>'
+end
+
+function Odyssey:OdysseySetOutput(text, info, color)
+    local U = Odyssey.UI
+    Odyssey.Output = text or ""
+    local shown = Odyssey.Output
+    local cut = #shown > Odyssey.ShowMax
+    if cut then shown = shown:sub(1, Odyssey.ShowMax) end
+    U.output.Text = shown
+    U.outSize.Text = Odyssey.Output ~= "" and Odyssey:OdysseySize(#Odyssey.Output) or ""
+    local line = info or ""
+    if cut then
+        line = (line ~= "" and line .. " · " or "") .. "Showing the first " .. Odyssey:OdysseyComma(Odyssey.ShowMax) .. " characters, Copy and Save get all of it"
+    end
+    U.outInfo.RichText = true
+    U.outInfo.Text = line
+    U.outInfo.TextColor3 = color or C.good
+    U.outScroll.CanvasPosition = Vector2.new()
+end
+
+function Odyssey:OdysseyRunConvert()
+    local U = Odyssey.UI
+    if Odyssey.Source == "" then
+        Odyssey:OdysseySetOutput("", "Paste something in the top box first", C.bad)
+        return
+    end
+    local target = Odyssey.Target
+    local ok, out, info = pcall(function() return Odyssey:OdysseyConvert(Odyssey.Source, target, Odyssey.Detected) end)
+    if not ok then
+        Odyssey:OdysseySetOutput("", Odyssey:OdysseyHelpLine("Convert error: " .. tostring(out):gsub("^.-:%d+: ", "")), C.bad)
+        return
+    end
+    if out == nil then
+        Odyssey:OdysseySetOutput("", Odyssey:OdysseyHelpLine("Couldn't convert this file to " .. target), C.bad)
+        return
+    end
+    U.outFormat.label.Text = target
+    Odyssey:OdysseySetOutput(tostring(out), "Done" .. (info and (" · " .. tostring(info)) or ""), C.good)
+end
+
+function Odyssey:OdysseyCopy()
+    if Odyssey.Output == "" then
+        Odyssey.UI.outInfo.Text = "Nothing to copy yet"
+        Odyssey.UI.outInfo.TextColor3 = C.bad
+        return
+    end
+    local ok = pcall(function() (setclipboard or toclipboard)(Odyssey.Output) end)
+    Odyssey.UI.outInfo.Text = ok and "Copied" or "Your executor can't copy"
+    Odyssey.UI.outInfo.TextColor3 = ok and C.good or C.bad
+end
+
+function Odyssey:OdysseySave()
+    local U = Odyssey.UI
+    if Odyssey.Output == "" then
+        U.outInfo.Text = "Nothing to save yet"
+        U.outInfo.TextColor3 = C.bad
+        return
+    end
+    local name = (Odyssey.Target:gsub("[^%w]+", "_")) .. "_" .. os.date("%Y-%m-%d_%H-%M-%S") .. ".txt"
+    local path = Odyssey.Folder .. "/" .. name
+    local ok, err = pcall(function()
+        if not isfolder(Odyssey.Folder) then makefolder(Odyssey.Folder) end
+        writefile(path, Odyssey.Output)
+    end)
+    U.outInfo.Text = ok and ("Saved to " .. path) or ("Couldn't save: " .. tostring(err):gsub("^.-:%d+: ", ""))
+    U.outInfo.TextColor3 = ok and C.good or C.bad
+end
+
+function Odyssey:OdysseyPaste()
+    local U = Odyssey.UI
+    local ok, clip = pcall(function() return getclipboard() end)
+    if ok and type(clip) == "string" and clip ~= "" then
+        U.input.Text = clip
+        task.spawn(function() Odyssey:OdysseyReadInput() end)
+    else
+        U.input:CaptureFocus()
+        Odyssey:OdysseyShowInputInfo("Press Ctrl+V to paste", C.warn)
+    end
+end
+
+-- Window
+function Odyssey:OdysseyCard(parent, y, title)
+    local card = Odyssey:OdysseyNew("Frame", {
+        BackgroundColor3 = C.card,
+        Size = UDim2.new(1, -20, 0, 214),
+        Position = UDim2.new(0, 10, 0, y),
+        Parent = parent,
+    })
+    Odyssey:OdysseyCorner(card, 7)
+    Odyssey:OdysseyStroke(card)
+    -- top row: title + pills on the left, buttons on the right (they never share space)
+    local left = Odyssey:OdysseyNew("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, -150, 0, 24),
+        Position = UDim2.new(0, 8, 0, 8),
+        ClipsDescendants = true,
+        Parent = card,
+    })
+    Odyssey:OdysseyRow(left, 8)
+    Odyssey:OdysseyLabel({
+        Text = title,
+        Font = FONT_BOLD,
+        Size = 10,
+        Color = C.dim,
+        Sz = UDim2.new(0, 0, 1, 0),
+        Auto = Enum.AutomaticSize.X,
+        Order = 0,
+        Parent = left,
+    })
+    local right = Odyssey:OdysseyNew("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(0, 136, 0, 24),
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -8, 0, 8),
+        Parent = card,
+    })
+    Odyssey:OdysseyRow(right, 6, Enum.HorizontalAlignment.Right)
+    -- the big text box (scrolls when the text is long)
+    local scroll = Odyssey:OdysseyNew("ScrollingFrame", {
+        BackgroundColor3 = C.box,
+        BorderSizePixel = 0,
+        Size = UDim2.new(1, -16, 0, 146),
+        Position = UDim2.new(0, 8, 0, 38),
+        CanvasSize = UDim2.new(),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollBarThickness = 3,
+        ScrollBarImageColor3 = C.border,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        Parent = card,
+    })
+    Odyssey:OdysseyCorner(scroll, 5)
+    Odyssey:OdysseyStroke(scroll, C.line)
+    Odyssey:OdysseyNew("UIPadding", {
+        PaddingTop = UDim.new(0, 8),
+        PaddingBottom = UDim.new(0, 8),
+        PaddingLeft = UDim.new(0, 9),
+        PaddingRight = UDim.new(0, 9),
+        Parent = scroll,
+    })
+    local box = Odyssey:OdysseyNew("TextBox", {
+        BackgroundTransparency = 1,
+        ClearTextOnFocus = false,
+        MultiLine = true,
+        TextWrapped = true,
+        FontFace = FONT_MONO,
+        TextSize = 11,
+        TextColor3 = C.muted,
+        PlaceholderColor3 = C.dim,
+        Text = "",
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Top,
+        AutomaticSize = Enum.AutomaticSize.Y,
+        Size = UDim2.new(1, -4, 0, 130),
+        Parent = scroll,
+    })
+    -- info row under the box: left text gets cut short before it reaches the size on the right
+    local info = Odyssey:OdysseyLabel({
+        Text = "",
+        Size = 10,
+        Color = C.dim,
+        Sz = UDim2.new(1, -96, 0, 16),
+        Pos = UDim2.new(0, 8, 0, 190),
+        Parent = card,
+    })
+    local size = Odyssey:OdysseyLabel({
+        Text = "",
+        Size = 10,
+        Color = C.dim,
+        AlignX = Enum.TextXAlignment.Right,
+        Sz = UDim2.new(0, 80, 0, 16),
+        Pos = UDim2.new(1, -88, 0, 190),
+        Parent = card,
+    })
+    return {card = card, left = left, right = right, scroll = scroll, box = box, info = info, size = size}
+end
+
+function Odyssey:OdysseyBuild()
+    local U = {}
+    Odyssey.UI = U
+    local gui = Odyssey:OdysseyNew("ScreenGui", {
+        Name = "OdysseyConverter",
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        DisplayOrder = 50,
+    })
+    pcall(function() if syn and syn.protect_gui then syn.protect_gui(gui) end end)
+    gui.Parent = Odyssey:OdysseyGuiParent()
+    U.gui = gui
+
+    local root = Odyssey:OdysseyNew("Frame", {
+        Name = "Window",
+        BackgroundColor3 = C.back,
+        Size = UDim2.new(0, W, 0, H),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        Parent = gui,
+    })
+    Odyssey:OdysseyCorner(root, 9)
+    Odyssey:OdysseyStroke(root)
+    U.root = root
+    U.scale = Odyssey:OdysseyNew("UIScale", {
+        Scale = 1,
+        Parent = root,
+    })
+
+    -- header
+    local head = Odyssey:OdysseyNew("Frame", {
+        Name = "Header",
+        BackgroundColor3 = C.head,
+        Size = UDim2.new(1, 0, 0, 44),
+        Parent = root,
+    })
+    Odyssey:OdysseyCorner(head, 9)
+    Odyssey:OdysseyNew("Frame", {
+        BackgroundColor3 = C.head,
+        BorderSizePixel = 0,
+        Size = UDim2.new(1, 0, 0, 10),
+        Position = UDim2.new(0, 0, 1, -10),
+        Parent = head,
+    })
+    Odyssey:OdysseyNew("Frame", {
+        BackgroundColor3 = C.border,
+        BorderSizePixel = 0,
+        Size = UDim2.new(1, 0, 0, 1),
+        Position = UDim2.new(0, 0, 1, 0),
+        Parent = head,
+    })
+    local logo = Odyssey:OdysseyNew("ImageLabel", {
+        BackgroundColor3 = C.box,
+        Image = Odyssey.LogoId,
+        ScaleType = Enum.ScaleType.Crop,
+        Size = UDim2.new(0, 30, 0, 30),
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 10, 0.5, 0),
+        Parent = head,
+    })
+    Odyssey:OdysseyCorner(logo, 15)
+    Odyssey:OdysseyStroke(logo, C.accent)
+    Odyssey:OdysseyLabel({
+        Text = "Odyssey Converter",
+        Font = FONT_BOLD,
+        Size = 13,
+        Sz = UDim2.new(1, -120, 0, 16),
+        Pos = UDim2.new(0, 48, 0, 6),
+        Parent = head,
+    })
+    Odyssey:OdysseyLabel({
+        Text = "Paste text or a link, pick what to turn it into",
+        Size = 10,
+        Color = C.muted,
+        Sz = UDim2.new(1, -120, 0, 14),
+        Pos = UDim2.new(0, 48, 0, 23),
+        Parent = head,
+    })
+    local hb = Odyssey:OdysseyNew("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(0, 60, 0, 24),
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -10, 0.5, 0),
+        Parent = head,
+    })
+    Odyssey:OdysseyRow(hb, 6, Enum.HorizontalAlignment.Right)
+    local function headButton(t, order)
+        local b = Odyssey:OdysseyNew("TextButton", {
+            AutoButtonColor = false,
+            BackgroundColor3 = C.card,
+            FontFace = FONT_MED,
+            TextSize = 14,
+            TextColor3 = C.muted,
+            Text = t,
+            Size = UDim2.new(0, 24, 0, 24),
+            LayoutOrder = order,
+            Parent = hb,
+        })
+        Odyssey:OdysseyCorner(b, 5)
+        b.MouseEnter:Connect(function() b.BackgroundColor3 = C.hover end)
+        b.MouseLeave:Connect(function() b.BackgroundColor3 = C.card end)
+        return b
+    end
+    U.minBtn = headButton("–", 1)
+    U.closeBtn = headButton("×", 2)
+    Odyssey:OdysseyDrag(head, root)
+
+    -- body
+    local body = Odyssey:OdysseyNew("Frame", {
+        Name = "Body",
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 1, -44 - 22),
+        Position = UDim2.new(0, 0, 0, 44),
+        Parent = root,
+    })
+    U.body = body
+
+    -- input card
+    local inp = Odyssey:OdysseyCard(body, 10, "INPUT")
+    U.input = inp.box
+    U.inScroll = inp.scroll
+    U.inInfo = inp.info
+    U.inSize = inp.size
+    inp.box.PlaceholderText = "Paste the text, or a link to it (Pastebin, GitHub…)"
+    inp.box.TextEditable = true
+    U.detected = Odyssey:OdysseyPill(inp.left, "Waiting for text", 300, 1)
+    Odyssey:OdysseySetPill(U.detected, "Waiting for text", C.muted)
+    U.pasteBtn = Odyssey:OdysseyButton(inp.right, "Paste", 56, 1)
+    U.clearBtn = Odyssey:OdysseyButton(inp.right, "Clear", 52, 2)
+
+    -- convert row
+    local mid = Odyssey:OdysseyNew("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, -20, 0, 28),
+        Position = UDim2.new(0, 10, 0, 10 + 214 + 8),
+        Parent = body,
+    })
+    Odyssey:OdysseyRow(mid, 8, Enum.HorizontalAlignment.Center)
+    Odyssey:OdysseyLabel({
+        Text = "Convert to",
+        Size = 11,
+        Color = C.muted,
+        Sz = UDim2.new(0, 0, 1, 0),
+        Auto = Enum.AutomaticSize.X,
+        Order = 1,
+        Parent = mid,
+    })
+    local dd = Odyssey:OdysseyNew("TextButton", {
+        AutoButtonColor = false,
+        BackgroundColor3 = C.item,
+        Text = "",
+        Size = UDim2.new(0, 180, 0, 26),
+        LayoutOrder = 2,
+        Parent = mid,
+    })
+    Odyssey:OdysseyCorner(dd, 5)
+    Odyssey:OdysseyStroke(dd, C.accent)
+    U.dd = dd
+    U.ddText = Odyssey:OdysseyLabel({
+        Text = Odyssey.Target or "",
+        Size = 12,
+        Sz = UDim2.new(1, -32, 1, 0),
+        Pos = UDim2.new(0, 9, 0, 0),
+        Parent = dd,
+    })
+    Odyssey:OdysseyChevron(dd)
+    U.convertBtn = Odyssey:OdysseyButton(mid, "Convert", 84, 3, true)
+    U.convertBtn.Size = UDim2.new(0, 84, 0, 26)
+
+    -- output card
+    local out = Odyssey:OdysseyCard(body, 10 + 214 + 8 + 28 + 8, "OUTPUT")
+    U.output = out.box
+    U.outScroll = out.scroll
+    U.outInfo = out.info
+    U.outSize = out.size
+    out.box.TextEditable = false
+    out.box.PlaceholderText = "The converted text shows here"
+    U.outFormat = Odyssey:OdysseyPill(out.left, Odyssey.Target or "-", 170, 1)
+    Odyssey:OdysseySetPill(U.outFormat, Odyssey.Target or "-", C.muted, false)
+    -- "Read only" tag with a lock
+    local ro = Odyssey:OdysseyNew("Frame", {
+        BackgroundTransparency = 1,
+        AutomaticSize = Enum.AutomaticSize.X,
+        Size = UDim2.new(0, 0, 0, 22),
+        LayoutOrder = 2,
+        Parent = out.left,
+    })
+    Odyssey:OdysseyCorner(ro, 11)
+    Odyssey:OdysseyStroke(ro, C.line)
+    Odyssey:OdysseyNew("UIPadding", {
+        PaddingLeft = UDim.new(0, 9),
+        PaddingRight = UDim.new(0, 9),
+        Parent = ro,
+    })
+    Odyssey:OdysseyRow(ro, 5)
+    Odyssey:OdysseyLock(ro, 1)
+    Odyssey:OdysseyLabel({
+        Text = "Read only",
+        Size = 11,
+        Color = C.dim,
+        Sz = UDim2.new(0, 0, 1, 0),
+        Auto = Enum.AutomaticSize.X,
+        Order = 2,
+        Parent = ro,
+    })
+    U.copyBtn = Odyssey:OdysseyButton(out.right, "Copy", 52, 1)
+    U.saveBtn = Odyssey:OdysseyButton(out.right, "Save file", 72, 2)
+
+    -- footer
+    local foot = Odyssey:OdysseyNew("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 22),
+        Position = UDim2.new(0, 0, 1, -22),
+        Parent = root,
+    })
+    Odyssey:OdysseyNew("Frame", {
+        BackgroundColor3 = C.line,
+        BorderSizePixel = 0,
+        Size = UDim2.new(1, 0, 0, 1),
+        Parent = foot,
+    })
+    Odyssey:OdysseyLabel({
+        Text = "v" .. Odyssey.Version .. " · Toggle: " .. Odyssey.ToggleKey.Name,
+        Size = 10,
+        Color = C.dim,
+        Sz = UDim2.new(0.5, -12, 1, 0),
+        Pos = UDim2.new(0, 12, 0, 0),
+        Parent = foot,
+    })
+    Odyssey:OdysseyLabel({
+        Text = "Saves to " .. Odyssey.Folder .. "/",
+        Size = 10,
+        Color = C.dim,
+        AlignX = Enum.TextXAlignment.Right,
+        Sz = UDim2.new(0.5, -12, 1, 0),
+        Pos = UDim2.new(0.5, 0, 0, 0),
+        Parent = foot,
+    })
+    U.foot = foot
+
+    -- dropdown list: on the window, above everything, with a see-through blocker so a click outside closes it
+    U.blocker = Odyssey:OdysseyNew("TextButton", {
+        BackgroundTransparency = 1,
+        Text = "",
+        Size = UDim2.new(1, 0, 1, 0),
+        Visible = false,
+        ZIndex = 19,
+        Parent = root,
+    })
+    U.list = Odyssey:OdysseyNew("Frame", {
+        BackgroundColor3 = C.card,
+        Visible = false,
+        ZIndex = 20,
+        Parent = root,
+    })
+    Odyssey:OdysseyCorner(U.list, 6)
+    Odyssey:OdysseyStroke(U.list)
+    Odyssey:OdysseyNew("UIPadding", {
+        PaddingTop = UDim.new(0, 3),
+        PaddingBottom = UDim.new(0, 3),
+        PaddingLeft = UDim.new(0, 3),
+        PaddingRight = UDim.new(0, 3),
+        Parent = U.list,
+    })
+    Odyssey:OdysseyNew("UIListLayout", {
+        Padding = UDim.new(0, 2),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Parent = U.list,
+    })
+    return U
+end
+
+-- fits the window on small screens (phones)
+function Odyssey:OdysseyFit()
+    local cam = workspace.CurrentCamera
+    if not (cam and Odyssey.UI) then return end
+    local vp = cam.ViewportSize
+    Odyssey.UI.scale.Scale = math.clamp(math.min(vp.X * 0.95 / W, vp.Y * 0.9 / H), 0.45, 1)
+end
+
+function Odyssey:OdysseyMinimize()
+    local U = Odyssey.UI
+    Odyssey.Min = not Odyssey.Min
+    Odyssey:OdysseyOpenList(false)
+    U.body.Visible = not Odyssey.Min
+    U.foot.Visible = not Odyssey.Min
+    TweenService:Create(U.root, TweenInfo.new(0.15), {Size = UDim2.new(0, W, 0, Odyssey.Min and 45 or H)}):Play()
+end
+
+function Odyssey:OdysseyDestroy()
+    for _, c in ipairs(Odyssey.Conns) do pcall(function() c:Disconnect() end) end
+    Odyssey.Conns = {}
+    if Odyssey.UI and Odyssey.UI.gui then Odyssey.UI.gui:Destroy() end
+    Odyssey.Dead = true
+end
+
+-- UI
+local U = Odyssey:OdysseyBuild()
+
+U.pasteBtn.MouseButton1Click:Connect(function() Odyssey:OdysseyPaste() end)
+U.clearBtn.MouseButton1Click:Connect(function()
+    U.input.Text = ""
+    Odyssey:OdysseyReadInput()
+end)
+U.dd.MouseButton1Click:Connect(function() Odyssey:OdysseyOpenList(not U.list.Visible) end)
+U.blocker.MouseButton1Click:Connect(function() Odyssey:OdysseyOpenList(false) end)
+U.convertBtn.MouseButton1Click:Connect(function() Odyssey:OdysseyRunConvert() end)
+U.copyBtn.MouseButton1Click:Connect(function() Odyssey:OdysseyCopy() end)
+U.saveBtn.MouseButton1Click:Connect(function() Odyssey:OdysseySave() end)
+U.minBtn.MouseButton1Click:Connect(function() Odyssey:OdysseyMinimize() end)
+U.closeBtn.MouseButton1Click:Connect(function() Odyssey:OdysseyDestroy() end)
+
+-- the box is read again a moment after you stop typing or pasting
+U.input:GetPropertyChangedSignal("Text"):Connect(function()
+    Odyssey.Gen += 1
+    local gen = Odyssey.Gen
+    task.delay(0.4, function()
+        if gen == Odyssey.Gen and not Odyssey.Dead then Odyssey:OdysseyReadInput() end
+    end)
+end)
+-- links show in the link color
+U.input:GetPropertyChangedSignal("Text"):Connect(function()
+    U.input.TextColor3 = Odyssey:OdysseyIsLink(U.input.Text) and C.link or C.muted
+end)
+
+table.insert(Odyssey.Conns, UIS.InputBegan:Connect(function(i, gp)
+    if gp then return end
+    if i.KeyCode == Odyssey.ToggleKey then U.root.Visible = not U.root.Visible end
+end))
+
+-- Startup
+Odyssey:OdysseyRefreshOptions()
+Odyssey:OdysseyFit()
+pcall(function() if not isfolder(Odyssey.Folder) then makefolder(Odyssey.Folder) end end)
+
+-- Background
+table.insert(Odyssey.Conns, workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function() Odyssey:OdysseyFit() end))
+
+return Odyssey
