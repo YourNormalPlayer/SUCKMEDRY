@@ -428,8 +428,22 @@ function Odyssey:OdysseyTabButton(win, name, icon, order)
         Parent = win._tabList,
     })
     Odyssey:OdysseyCorner(b, 4)
-    Odyssey:OdysseyText({Name = "Icon", Text = icon or "•", Size = 12, Sz = UDim2.new(0, 18, 1, 0), Pos = UDim2.new(0, 6, 0, 0),
-        AlignX = Enum.TextXAlignment.Center, Parent = b})
+    if icon == "home" then
+        -- plain grey house (the 🏠 emoji comes out in colour)
+        local h = Odyssey:OdysseyNew("Frame", {Name = "Icon", BackgroundTransparency = 1, Size = UDim2.new(0, 12, 0, 12), AnchorPoint = Vector2.new(0, 0.5),
+            Position = UDim2.new(0, 9, 0.5, 0), Parent = b})
+        local roof = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.muted, BorderSizePixel = 0, Size = UDim2.new(0, 8, 0, 8), AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, 0, 0, 5), Rotation = 45, Parent = h})
+        Odyssey:OdysseyCorner(roof, 1)
+        Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.muted, BorderSizePixel = 0, Size = UDim2.new(0, 9, 0, 6), AnchorPoint = Vector2.new(0.5, 1),
+            Position = UDim2.new(0.5, 0, 1, 0), Parent = h})
+        local door = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.side, BorderSizePixel = 0, Size = UDim2.new(0, 3, 0, 4), AnchorPoint = Vector2.new(0.5, 1),
+            Position = UDim2.new(0.5, 0, 1, 0), Parent = h})
+        door.ZIndex = 2
+    else
+        Odyssey:OdysseyText({Name = "Icon", Text = icon or "•", Size = 12, Sz = UDim2.new(0, 18, 1, 0), Pos = UDim2.new(0, 6, 0, 0),
+            AlignX = Enum.TextXAlignment.Center, Parent = b})
+    end
     Odyssey:OdysseyText({Name = "Label", Text = name, Size = 12, Color = C.muted, Sz = UDim2.new(1, -32, 1, 0), Pos = UDim2.new(0, 28, 0, 0), Parent = b})
     b.MouseEnter:Connect(function() if win._current and win._current.button ~= b then b.BackgroundTransparency = 0.6 end end)
     b.MouseLeave:Connect(function() if win._current and win._current.button ~= b then b.BackgroundTransparency = 1 end end)
@@ -1697,7 +1711,7 @@ function Odyssey:OdysseyBuildHome(win)
     task.defer(win._fitHome)
     win._homeSubs = {Overview = ov, Updates = up, Fixes = fx}
     win._homeSub = "Overview"
-    page.button = Odyssey:OdysseyTabButton(win, "Home", "🏠", 1)
+    page.button = Odyssey:OdysseyTabButton(win, "Home", "home", 1)
     page.button.MouseButton1Click:Connect(function() Odyssey:OdysseyOpenPage(win, page) end)
     return page
 end
@@ -2546,7 +2560,16 @@ function Odyssey:CreateWindow(o)
     local sb = Odyssey:OdysseyNew("Frame", {Name = "Search", BackgroundColor3 = C.item, Size = UDim2.new(1, -16, 0, 24), Position = UDim2.new(0, 8, 0, 112), Parent = side})
     Odyssey:OdysseyCorner(sb, 4)
     Odyssey:OdysseyStroke(sb)
-    Odyssey:OdysseyText({Text = "⌕", Size = 13, Color = C.muted, Sz = UDim2.new(0, 18, 1, 0), Pos = UDim2.new(0, 4, 0, 0), AlignX = Enum.TextXAlignment.Center, Parent = sb})
+    -- magnifying glass drawn from a ring and a handle (the ⌕ character shows as a box in Roblox fonts)
+    local mag = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(0, 14, 0, 14), AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 8, 0.5, 0), Parent = sb})
+    local ring = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(0, 9, 0, 9), Position = UDim2.new(0, 0, 0, 0), Parent = mag})
+    Odyssey:OdysseyCorner(ring, 5)
+    local rs = Odyssey:OdysseyStroke(ring, C.muted)
+    rs.Thickness = 1.6
+    local handle = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.muted, BorderSizePixel = 0, Size = UDim2.new(0, 5, 0, 2), AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0, 10, 0, 10), Rotation = 45, Parent = mag})
+    Odyssey:OdysseyCorner(handle, 1)
     local box = Odyssey:OdysseyNew("TextBox", {BackgroundTransparency = 1, PlaceholderText = "Search", PlaceholderColor3 = C.dim, Text = "",
         ClearTextOnFocus = false, FontFace = FONT, TextSize = 11, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left,
         Size = UDim2.new(1, -28, 1, 0), Position = UDim2.new(0, 24, 0, 0), Parent = sb})
