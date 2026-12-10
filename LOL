@@ -1989,7 +1989,7 @@ local BASE_WOODS = {
 function Odyssey:OdysseyBaseBuilder(win, o)
     Odyssey:OdysseyAccess()
     local filling, builder, woodFrom = nil, LP.Name, LP.Name
-    local f = Odyssey:OdysseyNew("Frame", {Name = "OdysseyBaseBuilder", BackgroundColor3 = C.main, Size = UDim2.new(0, 304, 0, 0),
+    local f = Odyssey:OdysseyNew("Frame", {Name = "OdysseyBaseBuilder", BackgroundColor3 = C.main, Size = UDim2.new(0, 344, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -20, 0.5, 0), Parent = win.Gui})
     Odyssey:OdysseyCorner(f, 9)
     Odyssey:OdysseyStroke(f)
@@ -2028,11 +2028,27 @@ function Odyssey:OdysseyBaseBuilder(win, o)
     Odyssey:OdysseyNew("UIGridLayout", {CellPadding = UDim2.new(0, 4, 0, 4), CellSize = UDim2.new(0.5, -2, 0, 30), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid})
     local woods, cells = {}, {}
     for _, w in ipairs(o.Woods or {}) do
-        table.insert(woods, {name = tostring(w.Name or w[1]), color = w.Color or w[2] or C.item, count = tonumber(w.Count or w[3]) or 0})
+        table.insert(woods, {name = tostring(w.Name or w[1]), color = w.Color or w[2] or C.item, count = w.Count or w[3] or 0})
     end
     if #woods == 0 then for _, w in ipairs(BASE_WOODS) do table.insert(woods, {name = w[1], color = w[2], count = 0}) end end
     table.sort(woods, function(a, b) return a.name:lower() < b.name:lower() end)
     local bb = {}
+    -- counts can be a number (12) or "have/need" ("0/3630"); big numbers get shortened (3630 -> 3.6K) so they fit
+    local function short(n)
+        n = tonumber(n)
+        if not n then return "?" end
+        if n >= 1e6 then return (("%.1fM"):format(n / 1e6):gsub("%.0M", "M")) end
+        if n >= 1e3 then return (("%.1fK"):format(n / 1e3):gsub("%.0K", "K")) end
+        return tostring(math.floor(n))
+    end
+    local function countInfo(v)
+        local have, need = tostring(v):match("^%s*([%d%.]+)%s*/%s*([%d%.]+)%s*$")
+        if have then
+            return short(have) .. "/" .. short(need), tonumber(have) < tonumber(need)
+        end
+        local n = tonumber(v) or 0
+        return short(n), n == 0
+    end
     local function paint()
         for name, c in pairs(cells) do
             local on = name == filling
@@ -2040,8 +2056,9 @@ function Odyssey:OdysseyBaseBuilder(win, o)
             c.stroke.Color = on and C.accent or C.border
             c.badge.Visible = not on
             c.tag.Visible = on
-            c.badge.TextColor3 = (c.w.count == 0) and C.bad or C.accent
-            c.badge.Text = tostring(c.w.count)
+            local txt, low = countInfo(c.w.count)
+            c.badge.TextColor3 = low and C.bad or C.accent
+            c.badge.Text = txt
         end
         local w = filling and cells[filling] and cells[filling].w
         sw.BackgroundColor3 = w and w.color or C.item
@@ -2057,7 +2074,7 @@ function Odyssey:OdysseyBaseBuilder(win, o)
         if not quiet then task.spawn(function() Odyssey:OdysseySafe(o.OnFill, filling) end) end
     end
     for i, w in ipairs(woods) do
-        local btn = Odyssey:OdysseyNew("TextButton", {AutoButtonColor = false, Text = "", BackgroundColor3 = C.panel, LayoutOrder = i, Parent = grid})
+        local btn = Odyssey:OdysseyNew("TextButton", {AutoButtonColor = false, Text = "", BackgroundColor3 = C.panel, ClipsDescendants = true, LayoutOrder = i, Parent = grid})
         Odyssey:OdysseyCorner(btn, 6)
         local stroke = Odyssey:OdysseyStroke(btn)
         local row = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), Parent = btn})
@@ -2066,9 +2083,11 @@ function Odyssey:OdysseyBaseBuilder(win, o)
         l.VerticalAlignment = Enum.VerticalAlignment.Center
         local chip = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = w.color, Size = UDim2.new(0, 16, 0, 16), LayoutOrder = 1, Parent = row})
         Odyssey:OdysseyCorner(chip, 4)
-        local nm = Odyssey:OdysseyText({Text = w.name, Size = 12, Color = C.text, Sz = UDim2.new(0, 0, 0, 16), Auto = Enum.AutomaticSize.X, Order = 2, Parent = row})
-        nm.TextTruncate = Enum.TextTruncate.None
-        local badge = Odyssey:OdysseyNew("TextLabel", {BackgroundColor3 = C.item, FontFace = FONT_BOLD, TextSize = 11, Text = tostring(w.count),
+        local nm = Odyssey:OdysseyText({Text = w.name, Size = 11, Color = C.text, Sz = UDim2.new(0, 0, 0, 16), Auto = Enum.AutomaticSize.X, Order = 2, Parent = row})
+        nm.TextTruncate = Enum.TextTruncate.AtEnd
+        -- the name gives way (…) before the count would be pushed out of the box
+        local cap = Odyssey:OdysseyNew("UISizeConstraint", {MaxSize = Vector2.new(90, 16), Parent = nm})
+        local badge = Odyssey:OdysseyNew("TextLabel", {BackgroundColor3 = C.item, FontFace = FONT_BOLD, TextSize = 10, Text = "",
             TextColor3 = C.accent, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 0, 16), LayoutOrder = 3, Parent = row})
         Odyssey:OdysseyCorner(badge, 4)
         Odyssey:OdysseyPad(badge, 0, 6, 0, 6)
@@ -2076,6 +2095,14 @@ function Odyssey:OdysseyBaseBuilder(win, o)
             AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 0, 15), LayoutOrder = 3, Visible = false, Parent = row})
         Odyssey:OdysseyCorner(tag, 3)
         Odyssey:OdysseyPad(tag, 0, 5, 0, 5)
+        local function fitName()
+            local right = (tag.Visible and tag.AbsoluteSize.X or badge.AbsoluteSize.X)
+            cap.MaxSize = Vector2.new(math.max(20, btn.AbsoluteSize.X - 16 - 16 - 14 - right), 16)
+        end
+        badge:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitName)
+        tag:GetPropertyChangedSignal("Visible"):Connect(fitName)
+        btn:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitName)
+        task.defer(fitName)
         cells[w.name] = {btn = btn, stroke = stroke, badge = badge, tag = tag, w = w}
         btn.MouseButton1Click:Connect(function() setFill(filling == w.name and nil or w.name) end)
     end
@@ -2143,9 +2170,9 @@ function Odyssey:OdysseyBaseBuilder(win, o)
     function bb:GetFilling() return filling end
     function bb:SetCount(name, n)
         local c = cells[tostring(name)]
-        if c then c.w.count = tonumber(n) or 0 paint() end
+        if c then c.w.count = n paint() end
     end
-    function bb:SetCounts(t) for k, n in pairs(t or {}) do local c = cells[tostring(k)] if c then c.w.count = tonumber(n) or 0 end end paint() end
+    function bb:SetCounts(t) for k, n in pairs(t or {}) do local c = cells[tostring(k)] if c then c.w.count = n end end paint() end
     function bb:SetBuilder(n) builder = tostring(n) builderV.Text = builder end
     function bb:SetWoodFrom(n) woodFrom = tostring(n) woodV.Text = woodFrom end
     function bb:GetBuilder() return builder end
@@ -2157,6 +2184,244 @@ function Odyssey:OdysseyBaseBuilder(win, o)
     function bb:Destroy() closeMenu() f:Destroy() end
     bb.Instance = f
     return bb
+end
+
+-- ========== Functions · Preview controls ==========
+
+-- Floating Preview controls (the first mockup). Everything is a callback, your script moves the real preview.
+-- local pc = Window:CreatePreviewControls({
+--     Title = "Preview", Woods = {...} (default = every LT2 wood),
+--     OnMove = function(dir, studs) end,        -- dir = "Forward" "Back" "Left" "Right" "Up" "Down"
+--     OnToMe = function() end,
+--     OnRotate = function(axis, degrees) end,   -- axis = "Turn" "Tilt" "Roll", degrees = +/- RotateStep (default 90)
+--     OnScale = function(percent) end,          -- 25 .. 400
+--     OnMode = function(mode) end,              -- "Hollow" (see-through, walk through it) or "Solid"
+--     OnPaint = function(wood) end,             -- recolour everything
+--     OnSwap = function(fromWood, toWood) end,  -- change one wood into another
+--     OnShow = function(shown) end, OnUndo = function() end, OnRemove = function() end, OnClose = function() end,
+-- })
+-- pc:SetSwapFrom("Cherry", 120)   (call it when the player clicks a block in the preview)   pc:SetInfo("Starter House · 654 blocks")
+-- pc:SetVisible(bool)   pc:Destroy()
+function Odyssey:OdysseyPreviewControls(win, o)
+    Odyssey:OdysseyAccess()
+    o = o or {}
+    local step, scale, mode, shown = 1, 100, "Hollow", true
+    local angles = {Turn = 0, Tilt = 0, Roll = 0}
+    local rotStep = tonumber(o.RotateStep) or 90
+    local woods = {}
+    for _, w in ipairs(o.Woods or {}) do table.insert(woods, {name = tostring(w.Name or w[1]), color = w.Color or w[2] or C.item}) end
+    if #woods == 0 then for _, w in ipairs(BASE_WOODS) do table.insert(woods, {name = w[1], color = w[2]}) end end
+    table.sort(woods, function(a, b) return a.name:lower() < b.name:lower() end)
+    local function woodColor(n) for _, w in ipairs(woods) do if w.name == n then return w.color end end return C.item end
+    local function fire(cb, ...) local a = table.pack(...) task.spawn(function() Odyssey:OdysseySafe(cb, table.unpack(a, 1, a.n)) end) end
+
+    local f = Odyssey:OdysseyNew("Frame", {Name = "OdysseyPreviewControls", BackgroundColor3 = C.main, Size = UDim2.new(0, 300, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 20, 0.5, 0), Parent = win.Gui})
+    Odyssey:OdysseyCorner(f, 8)
+    Odyssey:OdysseyStroke(f)
+    Odyssey:OdysseyList(f, 0)
+    local function btn(parent, text, size, order, style)
+        local b = Odyssey:OdysseyNew("TextButton", {AutoButtonColor = false, Text = text or "", FontFace = FONT_MED, TextSize = 11, TextColor3 = C.white,
+            BackgroundColor3 = (style == "danger" and C.danger) or (style == "soft" and C.item) or C.hover, Size = size or UDim2.new(0, 22, 0, 20),
+            LayoutOrder = order or 0, Parent = parent})
+        Odyssey:OdysseyCorner(b, 4)
+        Odyssey:OdysseyStroke(b, (style == "danger" and Color3.fromRGB(170, 40, 70)) or (style == "accent" and C.accent) or C.border)
+        return b
+    end
+    local function box(order, h)
+        local b = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.panel, Size = UDim2.new(1, 0, 0, h or 0), AutomaticSize = h and Enum.AutomaticSize.None or Enum.AutomaticSize.Y,
+            LayoutOrder = order, Parent = nil})
+        Odyssey:OdysseyCorner(b, 6)
+        Odyssey:OdysseyStroke(b, C.item)
+        return b
+    end
+
+    -- title bar: name, "move by" studs, close
+    local head = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.side, Size = UDim2.new(1, 0, 0, 32), LayoutOrder = 1, Parent = f})
+    Odyssey:OdysseyCorner(head, 8)
+    Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.side, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 8), Position = UDim2.new(0, 0, 1, -8), Parent = head})
+    Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.border, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 1), Position = UDim2.new(0, 0, 1, -1), Parent = head})
+    Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.accent, BorderSizePixel = 0, Size = UDim2.new(0, 3, 0, 11), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = head})
+    Odyssey:OdysseyText({Text = tostring(o.Title or "Preview"), Font = FONT_BOLD, Size = 12, Color = C.white, Pos = UDim2.new(0, 18, 0, 0), Sz = UDim2.new(0, 60, 1, 0), Parent = head})
+    local stepRow = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(0, 190, 1, 0), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -32, 0, 0), Parent = head})
+    local sl = Odyssey:OdysseyList(stepRow, 3, Enum.FillDirection.Horizontal)
+    sl.HorizontalAlignment, sl.VerticalAlignment = Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Center
+    Odyssey:OdysseyText({Text = "Move by", Size = 10, Color = C.dim, Sz = UDim2.new(0, 0, 0, 20), Auto = Enum.AutomaticSize.X, Order = 0, Parent = stepRow}).TextTruncate = Enum.TextTruncate.None
+    local stepBtns = {}
+    local function paintSteps() for v, b in pairs(stepBtns) do b.BackgroundColor3 = v == step and C.accent or C.panel b.TextColor3 = v == step and C.white or C.muted end end
+    for k, v in ipairs({0.5, 1, 2, 4}) do
+        local b = btn(stepRow, tostring(v), UDim2.new(0, 26, 0, 20), k)
+        stepBtns[v] = b
+        b.MouseButton1Click:Connect(function() step = v paintSteps() end)
+    end
+    paintSteps()
+    local close = btn(head, "×", UDim2.new(0, 22, 0, 22), 0, "soft")
+    close.AnchorPoint, close.Position, close.TextSize = Vector2.new(1, 0.5), UDim2.new(1, -6, 0.5, 0), 13
+    Odyssey:OdysseyDrag(head, f, nil)
+
+    local body = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 2, Parent = f})
+    Odyssey:OdysseyPad(body, 8, 8, 8, 8)
+    Odyssey:OdysseyList(body, 6)
+    local info = Odyssey:OdysseyText({Text = tostring(o.Info or ""), Size = 10, Color = C.muted, Order = 0, Sz = UDim2.new(1, 0, 0, 12), Parent = body})
+    info.Visible = (o.Info or "") ~= ""
+
+    -- row 1: move pad + up/down  |  turn / tilt / roll
+    local row1 = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 84), LayoutOrder = 1, Parent = body})
+    local mv = box(1, 84) mv.Size = UDim2.new(0, 122, 1, 0) mv.Parent = row1
+    local pad = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(0, 70, 0, 70), Position = UDim2.new(0, 7, 0, 7), Parent = mv})
+    Odyssey:OdysseyNew("UIGridLayout", {CellSize = UDim2.new(0, 22, 0, 22), CellPadding = UDim2.new(0, 2, 0, 2), SortOrder = Enum.SortOrder.LayoutOrder, Parent = pad})
+    local padLayout = {false, "Forward", false, "Left", "ToMe", "Right", false, "Back", false}
+    for k, what in ipairs(padLayout) do
+        if not what then
+            Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, LayoutOrder = k, Parent = pad})
+        elseif what == "ToMe" then
+            local b = btn(pad, "", nil, k, "soft")
+            local dot = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.accent, Size = UDim2.new(0, 6, 0, 6), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Parent = b})
+            Odyssey:OdysseyCorner(dot, 3)
+            b.MouseButton1Click:Connect(function() fire(o.OnToMe) end)
+        else
+            local b = btn(pad, "", nil, k)
+            local a = Odyssey:OdysseyChevron(b, UDim2.new(0.5, 5, 0.5, 0), C.white)
+            a.Instance.Rotation = (what == "Forward" and 180) or (what == "Left" and 90) or (what == "Right" and -90) or 0
+            b.MouseButton1Click:Connect(function() fire(o.OnMove, what, step) end)
+        end
+    end
+    local ud = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(0, 34, 0, 70), Position = UDim2.new(0, 81, 0, 7), Parent = mv})
+    Odyssey:OdysseyList(ud, 2)
+    for k, d in ipairs({"Up", "Down"}) do
+        local b = btn(ud, d, UDim2.new(1, 0, 0, 34), k)
+        b.TextSize = 10
+        b.MouseButton1Click:Connect(function() fire(o.OnMove, d, step) end)
+    end
+    local rt = box(2, 84) rt.Size = UDim2.new(1, -128, 1, 0) rt.Position = UDim2.new(0, 128, 0, 0) rt.Parent = row1
+    Odyssey:OdysseyPad(rt, 6, 6, 6, 8)
+    local rl = Odyssey:OdysseyList(rt, 4)
+    rl.VerticalAlignment = Enum.VerticalAlignment.Center
+    for k, axis in ipairs({"Turn", "Tilt", "Roll"}) do
+        local r = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20), LayoutOrder = k, Parent = rt})
+        Odyssey:OdysseyText({Text = axis, Size = 11, Color = C.text, Sz = UDim2.new(1, -76, 1, 0), Parent = r})
+        local minus = btn(r, "−", nil, 0) minus.AnchorPoint, minus.Position = Vector2.new(1, 0), UDim2.new(1, -54, 0, 0)
+        local val = Odyssey:OdysseyText({Text = "0°", Font = FONT_BOLD, Size = 10, Color = C.accent, AlignX = Enum.TextXAlignment.Center,
+            Anchor = Vector2.new(1, 0), Pos = UDim2.new(1, -24, 0, 0), Sz = UDim2.new(0, 30, 1, 0), Parent = r})
+        local plus = btn(r, "+", nil, 0) plus.AnchorPoint, plus.Position = Vector2.new(1, 0), UDim2.new(1, 0, 0, 0)
+        local function turn(sign)
+            angles[axis] = (angles[axis] + sign * rotStep) % 360
+            val.Text = angles[axis] .. "°"
+            fire(o.OnRotate, axis, sign * rotStep)
+        end
+        minus.MouseButton1Click:Connect(function() turn(-1) end)
+        plus.MouseButton1Click:Connect(function() turn(1) end)
+    end
+
+    -- row 2: size  |  hollow / solid
+    local row2 = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 28), LayoutOrder = 2, Parent = body})
+    local sz = box(1, 28) sz.Size = UDim2.new(1, -118, 1, 0) sz.Parent = row2
+    Odyssey:OdysseyText({Text = "Size", Size = 11, Color = C.text, Pos = UDim2.new(0, 8, 0, 0), Sz = UDim2.new(0, 40, 1, 0), Parent = sz})
+    local sMinus = btn(sz, "−") sMinus.AnchorPoint, sMinus.Position = Vector2.new(1, 0.5), UDim2.new(1, -66, 0.5, 0)
+    local sVal = Odyssey:OdysseyText({Text = "100%", Font = FONT_BOLD, Size = 11, Color = C.accent, AlignX = Enum.TextXAlignment.Center,
+        Anchor = Vector2.new(1, 0), Pos = UDim2.new(1, -26, 0, 0), Sz = UDim2.new(0, 40, 1, 0), Parent = sz})
+    local sPlus = btn(sz, "+") sPlus.AnchorPoint, sPlus.Position = Vector2.new(1, 0.5), UDim2.new(1, -4, 0.5, 0)
+    local function setScale(v) scale = math.clamp(v, 25, 400) sVal.Text = scale .. "%" fire(o.OnScale, scale) end
+    sMinus.MouseButton1Click:Connect(function() setScale(scale - 25) end)
+    sPlus.MouseButton1Click:Connect(function() setScale(scale + 25) end)
+    local seg = box(2, 28) seg.Size = UDim2.new(0, 112, 1, 0) seg.AnchorPoint, seg.Position = Vector2.new(1, 0), UDim2.new(1, 0, 0, 0) seg.Parent = row2
+    Odyssey:OdysseyPad(seg, 2, 2, 2, 2)
+    Odyssey:OdysseyList(seg, 2, Enum.FillDirection.Horizontal)
+    local modeBtns = {}
+    local function paintMode() for m, b in pairs(modeBtns) do b.BackgroundColor3 = m == mode and C.accent or C.panel b.BackgroundTransparency = m == mode and 0 or 1 b.TextColor3 = m == mode and C.white or C.muted end end
+    for k, m in ipairs({"Hollow", "Solid"}) do
+        local b = Odyssey:OdysseyNew("TextButton", {AutoButtonColor = false, Text = m, FontFace = FONT_MED, TextSize = 10, Size = UDim2.new(0.5, -1, 1, 0), LayoutOrder = k, Parent = seg})
+        Odyssey:OdysseyCorner(b, 4)
+        modeBtns[m] = b
+        b.MouseButton1Click:Connect(function() mode = m paintMode() fire(o.OnMode, m) end)
+    end
+    paintMode()
+
+    -- row 3: colour (all to / swap)
+    local col = box(3) col.Parent = body
+    Odyssey:OdysseyPad(col, 6, 6, 6, 6)
+    Odyssey:OdysseyList(col, 4)
+    local menu
+    local function closeMenu() if menu then menu:Destroy() menu = nil end end
+    f:GetPropertyChangedSignal("Position"):Connect(closeMenu)
+    local function woodPick(parent, value, x, w, onPick)
+        local b = Odyssey:OdysseyNew("TextButton", {AutoButtonColor = false, Text = "", BackgroundColor3 = C.dark, Size = UDim2.new(0, w, 0, 22), Position = UDim2.new(0, x, 0, 0), Parent = parent})
+        Odyssey:OdysseyCorner(b, 4)
+        local st = Odyssey:OdysseyStroke(b)
+        local chip = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = woodColor(value), Size = UDim2.new(0, 10, 0, 10), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 6, 0.5, 0), Parent = b})
+        Odyssey:OdysseyCorner(chip, 2)
+        local t = Odyssey:OdysseyText({Text = value or "Pick", Size = 10, Color = C.white, Pos = UDim2.new(0, 21, 0, 0), Sz = UDim2.new(1, -36, 1, 0), Parent = b})
+        Odyssey:OdysseyChevron(b, UDim2.new(1, -5, 0.5, 0), C.muted)
+        local p = {Stroke = st}
+        function p:Set(n, extra) value = n chip.BackgroundColor3 = woodColor(n) t.Text = n .. (extra and ("  ·  " .. extra) or "") end
+        function p:Get() return value end
+        b.MouseButton1Click:Connect(function()
+            local was = menu and menu:GetAttribute("For") == tostring(b)
+            closeMenu()
+            if was then return end
+            menu = Odyssey:OdysseyNew("ScrollingFrame", {BackgroundColor3 = C.side, BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = C.border,
+                CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 20, Parent = win.Gui})
+            menu:SetAttribute("For", tostring(b))
+            Odyssey:OdysseyCorner(menu, 6)
+            Odyssey:OdysseyStroke(menu, C.accent)
+            Odyssey:OdysseyPad(menu, 3, 3, 3, 3)
+            Odyssey:OdysseyList(menu, 2)
+            for k, wd in ipairs(woods) do
+                local it = Odyssey:OdysseyNew("TextButton", {AutoButtonColor = false, Text = "", BackgroundColor3 = wd.name == value and C.hover or C.panel,
+                    Size = UDim2.new(1, 0, 0, 20), LayoutOrder = k, ZIndex = 21, Parent = menu})
+                Odyssey:OdysseyCorner(it, 3)
+                local c2 = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = wd.color, Size = UDim2.new(0, 10, 0, 10), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 6, 0.5, 0), ZIndex = 22, Parent = it})
+                Odyssey:OdysseyCorner(c2, 2)
+                local tx = Odyssey:OdysseyText({Text = wd.name, Size = 10, Color = C.white, Pos = UDim2.new(0, 21, 0, 0), Sz = UDim2.new(1, -24, 1, 0), Parent = it})
+                tx.ZIndex = 22
+                it.MouseButton1Click:Connect(function() p:Set(wd.name) closeMenu() if onPick then onPick(wd.name) end end)
+            end
+            local h = math.min(#woods, 8) * 22 + 6
+            menu.Size = UDim2.new(0, math.max(b.AbsoluteSize.X, 120), 0, h)
+            menu.Position = UDim2.new(0, b.AbsolutePosition.X, 0, b.AbsolutePosition.Y + b.AbsoluteSize.Y + 3)
+        end)
+        return p
+    end
+    local allRow = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 1, Parent = col})
+    Odyssey:OdysseyText({Text = "All to", Size = 11, Color = C.text, Sz = UDim2.new(0, 38, 1, 0), Parent = allRow})
+    local allPick = woodPick(allRow, "Oak", 40, 154, nil)
+    local paintB = btn(allRow, "Paint", UDim2.new(0, 44, 0, 22), 0, "accent")
+    paintB.AnchorPoint, paintB.Position, paintB.TextSize = Vector2.new(1, 0), UDim2.new(1, 0, 0, 0), 10
+    paintB.MouseButton1Click:Connect(function() fire(o.OnPaint, allPick:Get()) end)
+    local swapRow = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 2, Parent = col})
+    Odyssey:OdysseyText({Text = "Swap", Size = 11, Color = C.text, Sz = UDim2.new(0, 38, 1, 0), Parent = swapRow})
+    local fromPick = woodPick(swapRow, "Cherry", 40, 70, nil)
+    fromPick.Stroke.Color = C.accent
+    Odyssey:OdysseyText({Text = "→", Size = 11, Color = C.muted, AlignX = Enum.TextXAlignment.Center, Pos = UDim2.new(0, 110, 0, 0), Sz = UDim2.new(0, 14, 1, 0), Parent = swapRow})
+    local toPick = woodPick(swapRow, "Walnut", 124, 70, nil)
+    local swapB = Odyssey:OdysseyNew("TextButton", {AutoButtonColor = false, Text = "Swap", FontFace = FONT_BOLD, TextSize = 10, TextColor3 = C.white, BackgroundColor3 = C.accent,
+        Size = UDim2.new(0, 44, 0, 22), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Parent = swapRow})
+    Odyssey:OdysseyCorner(swapB, 4)
+    swapB.MouseButton1Click:Connect(function() fire(o.OnSwap, fromPick:Get(), toPick:Get()) end)
+    Odyssey:OdysseyText({Text = "Click a block in the preview to pick the wood to swap", Size = 9, Color = C.dim, Order = 3, Sz = UDim2.new(1, 0, 0, 11), Parent = col})
+
+    -- row 4: hide / undo / remove
+    local row4 = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), LayoutOrder = 4, Parent = body})
+    Odyssey:OdysseyNew("UIGridLayout", {CellSize = UDim2.new(1 / 3, -3, 1, 0), CellPadding = UDim2.new(0, 4, 0, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = row4})
+    local hideB = btn(row4, "Hide", nil, 1, "accent")
+    local undoB = btn(row4, "Undo", nil, 2)
+    local remB = btn(row4, "Remove", nil, 3, "danger")
+    hideB.MouseButton1Click:Connect(function()
+        shown = not shown
+        hideB.Text = shown and "Hide" or "Show"
+        fire(o.OnShow, shown)
+    end)
+    undoB.MouseButton1Click:Connect(function() fire(o.OnUndo) end)
+    remB.MouseButton1Click:Connect(function() fire(o.OnRemove) end)
+    close.MouseButton1Click:Connect(function() closeMenu() f.Visible = false fire(o.OnClose) end)
+
+    local pc = {Instance = f}
+    function pc:SetSwapFrom(n, count) fromPick:Set(tostring(n), count and tostring(count) or nil) end
+    function pc:SetInfo(t) info.Text = tostring(t or "") info.Visible = info.Text ~= "" end
+    function pc:SetVisible(v) f.Visible = v ~= false if not f.Visible then closeMenu() end end
+    function pc:GetState() return {Step = step, Scale = scale, Mode = mode, Shown = shown, Turn = angles.Turn, Tilt = angles.Tilt, Roll = angles.Roll} end
+    function pc:Destroy() closeMenu() f:Destroy() end
+    return pc
 end
 
 -- ========== Functions · Settings tab ==========
@@ -2429,6 +2694,8 @@ function Odyssey:CreateWindow(o)
     function win:CreateProgressWidget(p) return Odyssey:OdysseyProgressWidget(win, p or {}) end
 
     function win:CreateBaseBuilder(p) return Odyssey:OdysseyBaseBuilder(win, p or {}) end
+
+    function win:CreatePreviewControls(p) return Odyssey:OdysseyPreviewControls(win, p or {}) end
 
     -- squares on top of the Overview: as many as you want, they fit 3 or 4 to a row and the cards below move to make room
     local function fitStats()
