@@ -1406,33 +1406,6 @@ function Odyssey:OdysseyTabApi(page)
     tab.CreateKeybind = tab.CreateBind
     function tab:CreateStat(o) return Odyssey:OdysseyStat(page, o or {}) end
     function tab:CreateProgress(o) return Odyssey:OdysseyProgress(page, o or {}) end
-    -- tab:CreateBaseBuilder({Name = "Base Builder", OnFill = fn, ...}) adds a toggle; the panel only loads when it's turned on
-    function tab:CreateBaseBuilder(o)
-        o = o or {}
-        local toggle
-        local opts = {}
-        for k, v in pairs(o) do opts[k] = v end
-        local userClose = o.OnClose
-        opts.OnClose = function()
-            if toggle then toggle:Set(false) end
-            if userClose then Odyssey:OdysseySafe(userClose) end
-        end
-        local bb = Odyssey:OdysseyBaseBuilder(page.win, opts)
-        toggle = tab:CreateToggle({
-            Name = o.Name or "Base Builder",
-            Description = o.Description or "Shows the Base Builder panel: click a wood to fill with it",
-            Flag = o.Flag,
-            Callback = function(on)
-                bb:SetVisible(on)
-                if not on and bb:GetFilling() then
-                    bb:Fill(nil)
-                    if o.OnFill then Odyssey:OdysseySafe(o.OnFill, nil) end
-                end
-            end,
-        })
-        bb.Toggle = toggle
-        return bb
-    end
     return tab
 end
 
@@ -1943,8 +1916,10 @@ function Odyssey:OdysseyProgressWidget(win, o)
     local pauseBtn
     if #btnList > 0 then
         local row = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 32), LayoutOrder = 4, Parent = f})
-        Odyssey:OdysseyNew("UIGridLayout", {CellPadding = UDim2.new(0, 8, 0, 0), CellSize = UDim2.new(1 / #btnList, -math.ceil(8 * (#btnList - 1) / #btnList), 1, 0),
+        Odyssey:OdysseyNew("UIGridLayout", {CellPadding = UDim2.new(0, 8, 0, 0), CellSize = UDim2.new(0.5, -4, 1, 0),
             SortOrder = Enum.SortOrder.LayoutOrder, Parent = row})
+        -- like the mockup: Pause is always the left slot and Abort the right one
+        if not o.OnPause then Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, LayoutOrder = 0, Parent = row}) end
         for k, b in ipairs(btnList) do
             local bb = Odyssey:OdysseyNew("TextButton", {AutoButtonColor = false, Text = tostring(o[b.key == "pause" and "PauseText" or "AbortText"] or b.text),
                 FontFace = FONT_MED, TextSize = 12, TextColor3 = C.white, BackgroundColor3 = b.danger and C.danger or C.hover, LayoutOrder = k, Parent = row})
@@ -2012,37 +1987,6 @@ local BASE_WOODS = {
 -- bb:SetCount("Oak", 30)   bb:SetCounts({Oak = 30, Pine = 4})   bb:Fill("Oak") / bb:Fill(nil)   bb:GetFilling()
 -- bb:SetBuilder(name)   bb:SetWoodFrom(name)   bb:SetVisible(bool)   bb:Destroy()
 function Odyssey:OdysseyBaseBuilder(win, o)
-    -- nothing is built until you show it (bb:SetVisible(true) or the Base Builder toggle)
-    o = o or {}
-    local real
-    local lazy = {_counts = {}}
-    local function build()
-        if real then return real end
-        real = Odyssey:OdysseyBaseBuilderPanel(win, o)
-        for k, n in pairs(lazy._counts) do real:SetCount(k, n) end
-        if lazy._builder then real:SetBuilder(lazy._builder) end
-        if lazy._woodFrom then real:SetWoodFrom(lazy._woodFrom) end
-        return real
-    end
-    function lazy:SetVisible(v)
-        if v == false then if real then real:SetVisible(false) end return end
-        build():SetVisible(true)
-    end
-    function lazy:IsVisible() return real ~= nil and real.Instance.Visible end
-    function lazy:Fill(name) if real then real:Fill(name) end end
-    function lazy:GetFilling() return real and real:GetFilling() or nil end
-    function lazy:SetCount(name, n) lazy._counts[tostring(name)] = n if real then real:SetCount(name, n) end end
-    function lazy:SetCounts(t) for k, n in pairs(t or {}) do lazy:SetCount(k, n) end end
-    function lazy:SetBuilder(n) lazy._builder = n if real then real:SetBuilder(n) end end
-    function lazy:SetWoodFrom(n) lazy._woodFrom = n if real then real:SetWoodFrom(n) end end
-    function lazy:GetBuilder() return real and real:GetBuilder() or lazy._builder or LP.Name end
-    function lazy:GetWoodFrom() return real and real:GetWoodFrom() or lazy._woodFrom or LP.Name end
-    function lazy:Destroy() if real then real:Destroy() real = nil end end
-    if o.Visible == true then build() end
-    return lazy
-end
-
-function Odyssey:OdysseyBaseBuilderPanel(win, o)
     Odyssey:OdysseyAccess()
     local filling, builder, woodFrom = nil, LP.Name, LP.Name
     local f = Odyssey:OdysseyNew("Frame", {Name = "OdysseyBaseBuilder", BackgroundColor3 = C.main, Size = UDim2.new(0, 304, 0, 0),
