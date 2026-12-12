@@ -179,6 +179,19 @@ function Odyssey:OdysseyGuiParent()
 end
 
 -- Drag a frame by a handle
+-- keeps a window fully on screen (used while dragging, and when the screen or window size changes)
+function Odyssey:OdysseyKeepOnScreen(target)
+    local parent = target and target.Parent
+    if not (parent and parent:IsA("GuiBase2d")) then return end
+    local pa, ps = parent.AbsolutePosition, parent.AbsoluteSize
+    local a, s = target.AbsolutePosition, target.AbsoluteSize
+    local x = math.clamp(a.X, pa.X, math.max(pa.X, pa.X + ps.X - s.X))
+    local y = math.clamp(a.Y, pa.Y, math.max(pa.Y, pa.Y + ps.Y - s.Y))
+    if x ~= a.X or y ~= a.Y then
+        target.Position = target.Position + UDim2.new(0, x - a.X, 0, y - a.Y)
+    end
+end
+
 function Odyssey:OdysseyDrag(handle, target, win)
     local dragging, start, startPos
     handle.InputBegan:Connect(function(i)
@@ -193,9 +206,18 @@ function Odyssey:OdysseyDrag(handle, target, win)
         if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
             local d = i.Position - start
             target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+            Odyssey:OdysseyKeepOnScreen(target)
         end
     end)
     if win then table.insert(win._conns, c) end
+    -- screen turns, window resizes or gets bigger in Settings: pull it back on screen
+    local function recheck() task.defer(function() Odyssey:OdysseyKeepOnScreen(target) end) end
+    local c2 = target:GetPropertyChangedSignal("AbsoluteSize"):Connect(recheck)
+    if win then table.insert(win._conns, c2) end
+    if target.Parent and target.Parent:IsA("GuiBase2d") then
+        local c3 = target.Parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(recheck)
+        if win then table.insert(win._conns, c3) end
+    end
 end
 
 -- Key name text
@@ -2524,32 +2546,6 @@ function Odyssey:OdysseyBlurIdentity(win, on)
     end
 end
 
--- Compact layout: the sidebar shrinks to icons only
-function Odyssey:OdysseySetLayout(win, compact)
-    Odyssey:OdysseyAccess()
-    win._compactSide = compact
-    local w = compact and 46 or SIDE_W
-    local L = win._layoutParts
-    if not L then return end
-    L.side.Size = UDim2.new(0, w, 1, 0)
-    L.main.Size = UDim2.new(1, -w, 1, 0)
-    L.main.Position = UDim2.new(0, w, 0, 0)
-    for _, t in ipairs(L.brandTexts) do t.Visible = not compact end
-    L.logo.Size = compact and UDim2.new(0, 30, 0, 30) or UDim2.new(0, 54, 0, 54)
-    L.logo.Position = compact and UDim2.new(0.5, 0, 0, 10) or UDim2.new(0.5, 0, 0, 48)
-    L.logoCorner.CornerRadius = UDim.new(0, compact and 15 or 27)
-    L.brand.Size = UDim2.new(1, 0, 0, compact and 48 or 108)
-    L.search.Visible = not compact
-    L.tabs.Position = UDim2.new(0, 6, 0, compact and 52 or 144)
-    L.tabs.Size = UDim2.new(1, -12, 1, compact and -56 or -148)
-    for _, b in ipairs(L.tabs:GetChildren()) do
-        if b.Name == "GroupTitle" then b.Visible = not compact end
-        local lab = b:FindFirstChild("Label")
-        if lab then lab.Visible = not compact end
-    end
-    Odyssey:OdysseyRelayout(win, win._compact)
-end
-
 -- Built-in Settings tab
 function Odyssey:OdysseySettingsTab(win)
     local page = Odyssey:OdysseyPage(win, {Name = "Settings", Order = 1e9}, "tab")
@@ -2572,18 +2568,6 @@ function Odyssey:OdysseySettingsTab(win)
             if type(v) == "table" then v = v[1] end
             local pct = UI_SIZES[v] or 100
             win.Scale.Scale = pct / 100
-        end,
-    })
-    tab:CreateDropdown({
-        Name = "Layout",
-        Description = "Compact shrinks the sidebar to icons only",
-        Options = {"Sidebar", "Compact"},
-        CurrentOption = Odyssey.Flags.HoloLayout or "Sidebar",
-        MultipleOptions = false,
-        Flag = "HoloLayout",
-        Callback = function(v)
-            if type(v) == "table" then v = v[1] end
-            Odyssey:OdysseySetLayout(win, v == "Compact")
         end,
     })
     tab:CreateBind({
@@ -2739,8 +2723,6 @@ function Odyssey:CreateWindow(o)
     Odyssey:OdysseyStroke(logo, C.accent)
     local logoLetter = Odyssey:OdysseyText({Text = win.name:sub(1, 1):upper(), Font = FONT_BOLD, Size = 24, Color = C.accent, AlignX = Enum.TextXAlignment.Center,
         Sz = UDim2.new(1, 0, 1, 0), Parent = logo})
-    local brandTexts = {}
-    for _, t in ipairs(brand:GetChildren()) do if t:IsA("TextLabel") then table.insert(brandTexts, t) end end
     Odyssey:OdysseyDrag(brand, root, win)
     -- search
     local sb = Odyssey:OdysseyNew("Frame", {Name = "Search", BackgroundColor3 = C.item, Size = UDim2.new(1, -16, 0, 24), Position = UDim2.new(0, 8, 0, 112), Parent = side})
@@ -2770,8 +2752,6 @@ function Odyssey:CreateWindow(o)
     -- main
     local main = Odyssey:OdysseyNew("Frame", {Name = "Main", BackgroundTransparency = 1, Size = UDim2.new(1, -SIDE_W, 1, 0),
         Position = UDim2.new(0, SIDE_W, 0, 0), Parent = root})
-    win._layoutParts = {side = side, main = main, brand = brand, brandTexts = brandTexts, logo = logo, logoCorner = logo:FindFirstChildOfClass("UICorner"),
-        search = sb, tabs = tabs}
     local head = Odyssey:OdysseyNew("Frame", {Name = "Header", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), Parent = main})
     Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.border, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 1), Position = UDim2.new(0, 0, 1, -1), Parent = head})
     Odyssey:OdysseyDrag(head, root, win)
@@ -3151,8 +3131,6 @@ function Odyssey:CreateWindow(o)
     emptyNote(win._fixes, "No bug fixes yet")
     Odyssey:OdysseySettingsTab(win)
     Odyssey:OdysseyOpenPage(win, win._home)
-    -- saved look comes back
-    if Odyssey.Flags.HoloLayout == "Compact" then task.defer(function() Odyssey:OdysseySetLayout(win, true) end) end
 
     -- welcome popup, first time only
     task.delay(1, function()
@@ -3184,5 +3162,443 @@ function Odyssey:CreateWindow(o)
         end,
     })
 end
+
+-- ======================================================================
+-- Key system (loading screen + key gate). Runs before the UI.
+-- Usage in your main script:
+--   local Odyssey = loadstring(game:HttpGet(UI_URL))()
+--   Odyssey.ApiUrl = "https://your-bot-host.com"
+--   Odyssey.SignSecret = "same-secret-as-the-bot"
+--   Odyssey:KeyGate({
+--       GetKeyUrl = "https://discord.gg/...",
+--       DiscordUrl = "https://discord.gg/...",
+--       OnVerified = function(owner)  -- owner = {name, id}
+--           -- build your window / load features here
+--       end,
+--   })
+-- ======================================================================
+Odyssey.ApiUrl = Odyssey.ApiUrl or "https://your-bot-host.com"
+Odyssey.SignSecret = Odyssey.SignSecret or "change-this-to-a-long-random-secret"
+Odyssey.GetKeyUrl = Odyssey.GetKeyUrl or "https://your-getkey-link-here"
+Odyssey.DiscordUrl = Odyssey.DiscordUrl or "https://discord.gg/your-invite"
+Odyssey.SupportName = Odyssey.SupportName or "IHateSchool"
+Odyssey.KeyFile = Odyssey.KeyFile or "Odyssey Hub/key.txt"
+Odyssey.Owner = Odyssey.Owner or nil
+
+-- Crypto: SHA-256 + HMAC + base64 (tested to match Node's crypto)
+do
+    local band, bor, bxor, bnot = bit32.band, bit32.bor, bit32.bxor, bit32.bnot
+    local rshift, lshift, rrotate = bit32.rshift, bit32.lshift, bit32.rrotate
+    local SK = {
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    }
+    local function be(n)
+        return string.char(band(rshift(n, 24), 0xff), band(rshift(n, 16), 0xff), band(rshift(n, 8), 0xff), band(n, 0xff))
+    end
+    function Odyssey:OdysseySha256(msg)
+        local h0, h1, h2, h3 = 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a
+        local h4, h5, h6, h7 = 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+        local len = #msg
+        msg = msg .. "\128"
+        while #msg % 64 ~= 56 do msg = msg .. "\0" end
+        msg = msg .. "\0\0\0\0" .. be((len * 8) % 0x100000000)
+        for chunk = 1, #msg, 64 do
+            local w = {}
+            for i = 0, 15 do
+                local a, b, c, d = string.byte(msg, chunk + i * 4, chunk + i * 4 + 3)
+                w[i] = bor(lshift(a, 24), lshift(b, 16), lshift(c, 8), d)
+            end
+            for i = 16, 63 do
+                local s0 = bxor(rrotate(w[i - 15], 7), rrotate(w[i - 15], 18), rshift(w[i - 15], 3))
+                local s1 = bxor(rrotate(w[i - 2], 17), rrotate(w[i - 2], 19), rshift(w[i - 2], 10))
+                w[i] = band(w[i - 16] + s0 + w[i - 7] + s1, 0xffffffff)
+            end
+            local a, b, c, d, e, f, g, h = h0, h1, h2, h3, h4, h5, h6, h7
+            for i = 0, 63 do
+                local S1 = bxor(rrotate(e, 6), rrotate(e, 11), rrotate(e, 25))
+                local ch = bxor(band(e, f), band(bnot(e), g))
+                local t1 = band(h + S1 + ch + SK[i + 1] + w[i], 0xffffffff)
+                local S0 = bxor(rrotate(a, 2), rrotate(a, 13), rrotate(a, 22))
+                local maj = bxor(band(a, b), band(a, c), band(b, c))
+                local t2 = band(S0 + maj, 0xffffffff)
+                h = g g = f f = e e = band(d + t1, 0xffffffff) d = c c = b b = a a = band(t1 + t2, 0xffffffff)
+            end
+            h0 = band(h0 + a, 0xffffffff) h1 = band(h1 + b, 0xffffffff) h2 = band(h2 + c, 0xffffffff) h3 = band(h3 + d, 0xffffffff)
+            h4 = band(h4 + e, 0xffffffff) h5 = band(h5 + f, 0xffffffff) h6 = band(h6 + g, 0xffffffff) h7 = band(h7 + h, 0xffffffff)
+        end
+        return be(h0) .. be(h1) .. be(h2) .. be(h3) .. be(h4) .. be(h5) .. be(h6) .. be(h7)
+    end
+    function Odyssey:OdysseyHex(bytes)
+        return (bytes:gsub(".", function(c) return string.format("%02x", string.byte(c)) end))
+    end
+    function Odyssey:OdysseyHmac(key, msg)
+        if #key > 64 then key = Odyssey:OdysseySha256(key) end
+        key = key .. string.rep("\0", 64 - #key)
+        local o, i = "", ""
+        for n = 1, 64 do
+            local b = string.byte(key, n)
+            o = o .. string.char(bxor(b, 0x5c))
+            i = i .. string.char(bxor(b, 0x36))
+        end
+        return Odyssey:OdysseyHex(Odyssey:OdysseySha256(o .. Odyssey:OdysseySha256(i .. msg)))
+    end
+    local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    function Odyssey:OdysseyBase64(data)
+        return ((data:gsub('.', function(x)
+            local r, byte = '', x:byte()
+            for i = 8, 1, -1 do r = r .. (byte % 2 ^ i - byte % 2 ^ (i - 1) > 0 and '1' or '0') end
+            return r
+        end) .. '0000'):gsub('%d%d%d?%d?%d?%d?', function(x)
+            if (#x < 6) then return '' end
+            local c = 0
+            for i = 1, 6 do c = c + (x:sub(i, i) == '1' and 2 ^ (6 - i) or 0) end
+            return B64:sub(c + 1, c + 1)
+        end) .. ({ '', '==', '=' })[#data % 3 + 1])
+    end
+end
+
+function Odyssey:OdysseyUrlEncode(s)
+    return (tostring(s):gsub("[^%w%-_%.~]", function(c) return ("%%%02X"):format(string.byte(c)) end))
+end
+
+function Odyssey:OdysseyHWID()
+    local id
+    pcall(function() id = gethwid and gethwid() end)
+    if not id then pcall(function() id = (get_hwid and get_hwid()) end) end
+    if not id then pcall(function() id = game:GetService("RbxAnalyticsService"):GetClientId() end) end
+    return tostring(id or LP.UserId)
+end
+
+function Odyssey:OdysseyHttp(url)
+    local req = (syn and syn.request) or (http and http.request) or http_request or request
+    if req then
+        local ok, res = pcall(function() return req({Url = url, Method = "GET"}) end)
+        if ok and res and res.Body then return true, res.Body end
+        return false, nil
+    end
+    return pcall(function() return game:HttpGet(url) end)
+end
+
+-- Asks the bot's API. Payload (key + HWID + nonce + time) is base64'd and HMAC-signed,
+-- so the bot rejects anything tampered. The bot adds IP and its own clock.
+function Odyssey:OdysseyCheckKey(key)
+    local HttpService = game:GetService("HttpService")
+    local nonce = Odyssey:OdysseyHex(Odyssey:OdysseySha256(tostring(key) .. tostring(tick()) .. tostring(math.random(1, 1e9)))):sub(1, 16)
+    local payload = HttpService:JSONEncode({k = key, h = Odyssey:OdysseyHWID(), n = nonce, t = os.time()})
+    local d = Odyssey:OdysseyBase64(payload)
+    local sig = Odyssey:OdysseyHmac(Odyssey.SignSecret, d)
+    local url = ("%s/verify?d=%s&s=%s"):format(Odyssey.ApiUrl, Odyssey:OdysseyUrlEncode(d), sig)
+    local ok, body = Odyssey:OdysseyHttp(url)
+    if not ok or type(body) ~= "string" then Odyssey.LastReason = "no connection" return false end
+    local okJson, data = pcall(function() return HttpService:JSONDecode(body) end)
+    if okJson and type(data) == "table" then
+        Odyssey.LastReason = data.reason
+        if type(data.discord) == "table" then
+            Odyssey.Owner = {name = tostring(data.discord.name or "Unknown"), id = tostring(data.discord.id or "?")}
+        end
+        return data.valid == true
+    end
+    Odyssey.LastReason = nil
+    return body:lower():find("valid") ~= nil and body:lower():find("invalid") == nil
+end
+
+function Odyssey:OdysseyReadKey()
+    local ok, data = pcall(function() if isfile and isfile(Odyssey.KeyFile) then return readfile(Odyssey.KeyFile) end end)
+    return (ok and type(data) == "string") and data or ""
+end
+function Odyssey:OdysseyWriteKey(key)
+    pcall(function()
+        local folder = Odyssey.KeyFile:match("^(.*)/[^/]+$")
+        if folder and not isfolder(folder) then makefolder(folder) end
+        writefile(Odyssey.KeyFile, key)
+    end)
+end
+
+-- a small stamp left on screen the whole session: "Odyssey . name (id)"
+function Odyssey:OdysseyStamp()
+    if not Odyssey.Owner then return end
+    local gui = Odyssey:OdysseyNew("ScreenGui", {
+        Name = "OdysseyStamp",
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        DisplayOrder = 1000,
+        Parent = Odyssey:OdysseyGuiParent(),
+    })
+    pcall(function() if syn and syn.protect_gui then syn.protect_gui(gui) end end)
+    Odyssey.StampGui = gui
+    local holder = Odyssey:OdysseyNew("Frame", {
+        BackgroundColor3 = C.dark,
+        BackgroundTransparency = 0.25,
+        AutomaticSize = Enum.AutomaticSize.X,
+        Size = UDim2.new(0, 0, 0, 24),
+        AnchorPoint = Vector2.new(0, 1),
+        Position = UDim2.new(0, 8, 1, -8),
+        Parent = gui,
+    })
+    Odyssey:OdysseyCorner(holder, 6)
+    Odyssey:OdysseyStroke(holder, C.border)
+    Odyssey:OdysseyNew("UIPadding", {PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 10), Parent = holder})
+    Odyssey:OdysseyNew("UIListLayout", {
+        FillDirection = Enum.FillDirection.Horizontal,
+        Padding = UDim.new(0, 6),
+        VerticalAlignment = Enum.VerticalAlignment.Center,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Parent = holder,
+    })
+    local dot = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.accent, Size = UDim2.new(0, 6, 0, 6), LayoutOrder = 1, Parent = holder})
+    Odyssey:OdysseyCorner(dot, 3)
+    Odyssey:OdysseyText({
+        Text = ("Odyssey . %s (%s)"):format(Odyssey.Owner.name, Odyssey.Owner.id),
+        Font = FONT_MED,
+        Size = 11,
+        Color = C.muted,
+        Sz = UDim2.new(0, 0, 1, 0),
+        Auto = Enum.AutomaticSize.X,
+        Order = 2,
+        Parent = holder,
+    })
+end
+
+-- The gate. opts: GetKeyUrl, DiscordUrl, OnVerified(owner), and optional CheckKey(key) override.
+function Odyssey:KeyGate(opts)
+    opts = opts or {}
+    if opts.GetKeyUrl then Odyssey.GetKeyUrl = opts.GetKeyUrl end
+    if opts.DiscordUrl then Odyssey.DiscordUrl = opts.DiscordUrl end
+    if opts.SupportName then Odyssey.SupportName = opts.SupportName end
+    local check = opts.CheckKey or function(key) return Odyssey:OdysseyCheckKey(key) end
+    local G = {dead = false}
+
+    local gui = Odyssey:OdysseyNew("ScreenGui", {
+        Name = "OdysseyKey",
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        DisplayOrder = 999,
+    })
+    pcall(function() if syn and syn.protect_gui then syn.protect_gui(gui) end end)
+    gui.Parent = Odyssey:OdysseyGuiParent()
+    G.gui = gui
+
+    local bg = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.side, Size = UDim2.new(1, 0, 1, 0), Parent = gui})
+
+    -- loading
+    local load = Odyssey:OdysseyNew("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(0, 360, 0, 250),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        Parent = bg,
+    })
+    local glow = Odyssey:OdysseyNew("ImageLabel", {
+        BackgroundTransparency = 1,
+        Image = Odyssey.LogoId,
+        ImageColor3 = C.accent,
+        ImageTransparency = 0.55,
+        Size = UDim2.new(0, 150, 0, 150),
+        AnchorPoint = Vector2.new(0.5, 0),
+        Position = UDim2.new(0.5, 0, 0, 0),
+        Parent = load,
+    })
+    local logo = Odyssey:OdysseyNew("ImageLabel", {
+        BackgroundTransparency = 1,
+        Image = Odyssey.LogoId,
+        Size = UDim2.new(0, 120, 0, 120),
+        AnchorPoint = Vector2.new(0.5, 0),
+        Position = UDim2.new(0.5, 0, 0, 15),
+        Parent = load,
+    })
+    Odyssey:OdysseyText({Text = "ODYSSEY", Font = FONT_BOLD, Size = 26, AlignX = Enum.TextXAlignment.Center, Sz = UDim2.new(1, 0, 0, 30), Pos = UDim2.new(0, 0, 0, 146), Parent = load})
+    local msg = Odyssey:OdysseyText({Text = "Starting up...", Size = 12, Color = C.dim, AlignX = Enum.TextXAlignment.Center, Sz = UDim2.new(1, 0, 0, 16), Pos = UDim2.new(0, 0, 0, 180), Parent = load})
+    local barBg = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.item, Size = UDim2.new(0, 240, 0, 6), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 208), Parent = load})
+    Odyssey:OdysseyCorner(barBg, 3)
+    Odyssey:OdysseyStroke(barBg, C.border)
+    local bar = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.accent, Size = UDim2.new(0, 0, 1, 0), Parent = barBg})
+    Odyssey:OdysseyCorner(bar, 3)
+
+    -- key panel (hidden)
+    local panel = Odyssey:OdysseyNew("Frame", {
+        BackgroundColor3 = C.main,
+        BackgroundTransparency = 1,
+        Size = UDim2.new(0, 400, 0, 300),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        Visible = false,
+        Parent = bg,
+    })
+    Odyssey:OdysseyCorner(panel, 10)
+    local pStroke = Odyssey:OdysseyStroke(panel, C.border)
+    pStroke.Transparency = 1
+    local pLogo = Odyssey:OdysseyNew("ImageLabel", {BackgroundTransparency = 1, Image = Odyssey.LogoId, ImageTransparency = 1, Size = UDim2.new(0, 60, 0, 60), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 22), Parent = panel})
+    local title = Odyssey:OdysseyText({Text = "Enter your key", Font = FONT_BOLD, Size = 20, AlignX = Enum.TextXAlignment.Center, Trans = 1, Sz = UDim2.new(1, 0, 0, 26), Pos = UDim2.new(0, 0, 0, 92), Parent = panel})
+    local sub = Odyssey:OdysseyText({Text = "Paste your key below to unlock Odyssey", Size = 12, Color = C.muted, AlignX = Enum.TextXAlignment.Center, Trans = 1, Sz = UDim2.new(1, 0, 0, 16), Pos = UDim2.new(0, 0, 0, 120), Parent = panel})
+    title.TextTransparency = 1 sub.TextTransparency = 1
+
+    local boxFrame = Odyssey:OdysseyNew("Frame", {BackgroundColor3 = C.dark, BackgroundTransparency = 1, Size = UDim2.new(1, -48, 0, 40), Position = UDim2.new(0, 24, 0, 150), Parent = panel})
+    Odyssey:OdysseyCorner(boxFrame, 7)
+    local boxStroke = Odyssey:OdysseyStroke(boxFrame, C.border)
+    boxStroke.Transparency = 1
+    local keyBox = Odyssey:OdysseyNew("TextBox", {
+        BackgroundTransparency = 1,
+        ClearTextOnFocus = false,
+        FontFace = FONT,
+        TextSize = 13,
+        TextColor3 = C.text,
+        PlaceholderColor3 = C.dim,
+        PlaceholderText = "Key...",
+        Text = "",
+        TextTransparency = 1,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Size = UDim2.new(1, -24, 1, 0),
+        Position = UDim2.new(0, 12, 0, 0),
+        Parent = boxFrame,
+    })
+
+    local function mkBtn(text, sz, pos, primary)
+        local b = Odyssey:OdysseyNew("TextButton", {
+            AutoButtonColor = false,
+            BackgroundColor3 = primary and C.accent or C.item,
+            BackgroundTransparency = 1,
+            FontFace = primary and FONT_BOLD or FONT_MED,
+            TextSize = 13,
+            TextColor3 = primary and C.white or C.text,
+            TextTransparency = 1,
+            Text = text,
+            Size = sz,
+            Position = pos,
+            Parent = panel,
+        })
+        Odyssey:OdysseyCorner(b, 6)
+        if not primary then Odyssey:OdysseyStroke(b, C.border) end
+        local base = b.BackgroundColor3
+        local over = primary and Color3.fromRGB(180, 115, 255) or C.hover
+        b.MouseEnter:Connect(function() if b.BackgroundTransparency < 0.5 then b.BackgroundColor3 = over end end)
+        b.MouseLeave:Connect(function() b.BackgroundColor3 = base end)
+        return b
+    end
+    local checkBtn = mkBtn("Check key", UDim2.new(1, -48, 0, 38), UDim2.new(0, 24, 0, 202), true)
+    local getBtn = mkBtn("Get key", UDim2.new(0.5, -28, 0, 34), UDim2.new(0, 24, 0, 250), false)
+    local discBtn = mkBtn("Discord", UDim2.new(0.5, -28, 0, 34), UDim2.new(0.5, 4, 0, 250), false)
+    local status = Odyssey:OdysseyText({Text = "", Size = 12, Color = C.dim, AlignX = Enum.TextXAlignment.Center, Trans = 1, Wrap = true, Sz = UDim2.new(1, -48, 0, 16), Pos = UDim2.new(0, 24, 0, 292), Parent = panel})
+
+    local function setStatus(t, color)
+        status.Text = t
+        status.TextColor3 = color or C.dim
+        status.TextTransparency = t == "" and 1 or 0
+    end
+
+    -- loading animation
+    task.spawn(function()
+        while not G.dead do
+            local t = tick()
+            local pls = (math.sin(t * 2) + 1) / 2
+            glow.ImageTransparency = 0.5 + pls * 0.35
+            local sz = 148 + pls * 10
+            glow.Size = UDim2.new(0, sz, 0, sz)
+            task.wait(0.03)
+        end
+    end)
+
+    local function showKey()
+        local ti = TweenInfo.new(0.3, Enum.EasingStyle.Quad)
+        for _, o in ipairs(load:GetDescendants()) do
+            if o:IsA("TextLabel") then Odyssey:OdysseyTween(o, 0.3, {TextTransparency = 1}) end
+            if o:IsA("ImageLabel") then Odyssey:OdysseyTween(o, 0.3, {ImageTransparency = 1}) end
+            if o:IsA("Frame") then Odyssey:OdysseyTween(o, 0.3, {BackgroundTransparency = 1}) end
+        end
+        task.delay(0.3, function()
+            if G.dead then return end
+            load.Visible = false
+            panel.Visible = true
+            Odyssey:OdysseyTween(panel, 0.3, {BackgroundTransparency = 0})
+            Odyssey:OdysseyTween(pStroke, 0.3, {Transparency = 0})
+            Odyssey:OdysseyTween(pLogo, 0.3, {ImageTransparency = 0})
+            Odyssey:OdysseyTween(boxFrame, 0.3, {BackgroundTransparency = 0})
+            Odyssey:OdysseyTween(boxStroke, 0.3, {Transparency = 0})
+            Odyssey:OdysseyTween(title, 0.3, {TextTransparency = 0})
+            Odyssey:OdysseyTween(sub, 0.3, {TextTransparency = 0})
+            Odyssey:OdysseyTween(keyBox, 0.3, {TextTransparency = 0})
+            for _, b in ipairs({checkBtn, getBtn, discBtn}) do Odyssey:OdysseyTween(b, 0.3, {BackgroundTransparency = 0, TextTransparency = 0}) end
+            local saved = Odyssey:OdysseyReadKey()
+            if saved ~= "" then keyBox.Text = saved end
+        end)
+    end
+
+    local function finish()
+        Odyssey:OdysseyStamp()
+        local owner = Odyssey.Owner
+        for _, o in ipairs(gui:GetDescendants()) do
+            if o:IsA("TextLabel") or o:IsA("TextBox") then Odyssey:OdysseyTween(o, 0.4, {TextTransparency = 1}) end
+            if o:IsA("ImageLabel") then Odyssey:OdysseyTween(o, 0.4, {ImageTransparency = 1}) end
+            if o:IsA("Frame") or o:IsA("TextButton") then Odyssey:OdysseyTween(o, 0.4, {BackgroundTransparency = 1}) end
+            if o:IsA("UIStroke") then Odyssey:OdysseyTween(o, 0.4, {Transparency = 1}) end
+        end
+        task.delay(0.45, function()
+            G.dead = true
+            gui:Destroy()
+            if opts.OnVerified then Odyssey:OdysseySafe(opts.OnVerified, owner) end
+        end)
+    end
+
+    local checking = false
+    local function try()
+        if checking then return end
+        local key = (keyBox.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        if key == "" then setStatus("Paste your key first", C.warn) return end
+        checking = true
+        checkBtn.Text = "Checking..."
+        setStatus("Checking your key...", C.muted)
+        task.spawn(function()
+            local ok, valid = pcall(check, key)
+            checking = false
+            checkBtn.Text = "Check key"
+            if not ok then setStatus("Couldn't check the key, try again", C.bad) return end
+            if valid then
+                Odyssey:OdysseyWriteKey(key)
+                local who = Odyssey.Owner and (", " .. Odyssey.Owner.name) or ""
+                setStatus("Key accepted" .. who .. ", loading...", C.good)
+                task.wait(0.5)
+                finish()
+            else
+                setStatus((Odyssey.LastReason and (Odyssey.LastReason .. ". ") or "Invalid key. ") .. "Get one below or DM " .. Odyssey.SupportName, C.bad)
+            end
+        end)
+    end
+
+    checkBtn.MouseButton1Click:Connect(try)
+    keyBox.FocusLost:Connect(function(enter) if enter then try() end end)
+    getBtn.MouseButton1Click:Connect(function()
+        local copied = pcall(function() (setclipboard or toclipboard)(Odyssey.GetKeyUrl) end)
+        setStatus(copied and "Get-key link copied to your clipboard" or "Open the Discord for a key", C.muted)
+    end)
+    discBtn.MouseButton1Click:Connect(function()
+        local copied = pcall(function() (setclipboard or toclipboard)(Odyssey.DiscordUrl) end)
+        setStatus(copied and "Discord link copied to your clipboard" or "Join the Discord", C.muted)
+    end)
+
+    -- play loading, then show key
+    task.spawn(function()
+        local msgs = {"Starting up...", "Loading modules...", "Almost there..."}
+        local n = #msgs
+        for i = 1, n do
+            if G.dead then return end
+            msg.Text = msgs[i]
+            Odyssey:OdysseyTween(bar, 2.2 / n, {Size = UDim2.new(i / n, 0, 1, 0)})
+            task.wait(2.2 / n)
+        end
+        task.wait(0.15)
+        if not G.dead then showKey() end
+    end)
+
+    return G
+end
+
 
 return Odyssey
