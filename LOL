@@ -337,6 +337,25 @@ function Odyssey:OdysseyBadge(win, parent, tier)
     return b
 end
 
+-- a plain coloured badge (for status like Risky / Safe), sits next to the tier badge
+function Odyssey:OdysseyMakeBadge(parent, text, bg, fg, order)
+    local b = Odyssey:OdysseyNew("TextLabel", {
+        Name = "StatusBadge",
+        BackgroundColor3 = bg,
+        FontFace = FONT_BOLD,
+        TextSize = 10,
+        TextColor3 = fg or C.white,
+        Text = text,
+        AutomaticSize = Enum.AutomaticSize.X,
+        Size = UDim2.new(0, 0, 0, 18),
+        LayoutOrder = order or 2,
+        Parent = parent,
+    })
+    Odyssey:OdysseyCorner(b, 4)
+    Odyssey:OdysseyPad(b, 1, 7, 0, 8)
+    return b
+end
+
 -- Show / hide the window
 function Odyssey:OdysseySetOpen(win, open)
     Odyssey:OdysseyAccess()
@@ -2766,7 +2785,9 @@ function Odyssey:CreateWindow(o)
     rl.HorizontalAlignment = Enum.HorizontalAlignment.Right
     rl.VerticalAlignment = Enum.VerticalAlignment.Center
     local badgeHolder = Odyssey:OdysseyNew("Frame", {BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 0, 18), LayoutOrder = 1, Parent = right})
+    Odyssey:OdysseyNew("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 5), VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Parent = badgeHolder})
     win._badge = Odyssey:OdysseyBadge(win, badgeHolder, o.Tier or "Free")
+    win._badge.LayoutOrder = 1
     local function headBtn(t, order)
         local b = Odyssey:OdysseyNew("TextButton", {AutoButtonColor = false, BackgroundColor3 = C.panel, FontFace = FONT_MED, TextSize = 13,
             TextColor3 = C.muted, Text = t, Size = UDim2.new(0, 22, 0, 22), LayoutOrder = order, Parent = right})
@@ -3112,7 +3133,18 @@ function Odyssey:CreateWindow(o)
     function win:SetTier(t)
         if win._badge then win._badge:Destroy() end
         win._badge = Odyssey:OdysseyBadge(win, badgeHolder, t)
+        win._badge.LayoutOrder = 1
     end
+
+    -- a status badge next to the tier: win:SetStatus("Risky", false) red, win:SetStatus("Safe", true) green.
+    -- pass nil to remove it.
+    function win:SetStatus(text, safe)
+        if win._status then win._status:Destroy() win._status = nil end
+        if not text then return end
+        local bg = safe and C.good or C.bad
+        win._status = Odyssey:OdysseyMakeBadge(badgeHolder, tostring(text):upper(), bg, C.dark, 2)
+    end
+    if o.Status ~= nil then win:SetStatus(o.Status, o.Safe == true) end
 
     function win:_relayoutTabs(compact) Odyssey:OdysseyAccess() Odyssey:OdysseyRelayout(win, compact) end
 
