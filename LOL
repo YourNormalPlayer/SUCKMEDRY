@@ -2669,18 +2669,35 @@ function Odyssey:OdysseySettingsTab(win)
                 end})
         end,
     })
+    tab:CreateSection("Credits")
+    tab:CreateParagraph({Title = "Odyssey Dev", Content = "IHateSchool"})
+    tab:CreateParagraph({Title = "Helpers", Content = "Vaxeal, Cazed, Silent ben8x, Oddy"})
     tab:Side("Left")
     win._settings = page
 
     -- anti AFK: a fake click whenever Roblox says you went idle
-    table.insert(win._conns, LP.Idled:Connect(function()
-        if not win._antiAfk then return end
+    -- Anti AFK: resets the idle timer. Primary = VirtualUser on the Idled event; plus a
+    -- backup heartbeat in case Idled doesn't fire. LP is resolved safely (nil right after a teleport).
+    local function antiAfkPoke()
         pcall(function()
             local vu = game:GetService("VirtualUser")
             vu:CaptureController()
             vu:ClickButton2(Vector2.new())
         end)
-    end))
+    end
+    local lp = LP or Players.LocalPlayer
+    if lp then
+        table.insert(win._conns, lp.Idled:Connect(function()
+            if win._antiAfk then antiAfkPoke() end
+        end))
+    end
+    -- backup: nudge every ~8 min (well before Roblox's ~20 min idle kick) so it never slips through
+    task.spawn(function()
+        while not win._dead do
+            task.wait(480)
+            if win._antiAfk then antiAfkPoke() end
+        end
+    end)
     return page
 end
 
