@@ -2599,7 +2599,7 @@ function Odyssey:OdysseySettingsTab(win)
     tab:CreateToggle({
         Name = "Anti AFK",
         Description = "Stops you getting kicked for being idle",
-        CurrentValue = false,
+        CurrentValue = true,
         Flag = "HoloAntiAfk",
         Callback = function(on) win._antiAfk = on end,
     })
