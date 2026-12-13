@@ -56,7 +56,7 @@ local TIERS = {
 
 local NOTIFY_COLORS = {Success = C.good, Warning = C.warn, Error = C.bad, Info = C.accent}
 
-local SHOP_TEXT = "Items, pets and in-game currency for popular Roblox games at fair prices. Every order goes through our Discord."
+local SHOP_TEXT = "Bases, items, pets and in-game currency for popular Roblox games at fair prices. Every order goes through our shop Discord."
 local DISCORD_TEXT = "Updates, bug reports and support. Odyssey Paid is out now: get it through the Discord."
 
 local W, H = 600, 440
@@ -1727,11 +1727,12 @@ function Odyssey:OdysseyBuildHome(win)
     -- Shop + Discord
     local _, shopB = Odyssey:OdysseyCard(bottom, "Odyssey Shop", 1)
     Odyssey:OdysseyText({Text = SHOP_TEXT, Size = 10, Wrap = true, Sz = UDim2.new(1, 0, 0, 0), Auto = Enum.AutomaticSize.Y, Order = 2, Parent = shopB})
-    Odyssey:OdysseyText({Text = "Items · Pets · Currency", Size = 9, Color = C.muted, Order = 3, Parent = shopB})
-    local shopBtn = Odyssey:OdysseyPill(shopB, "Shop · Soon", false, 9)
+    Odyssey:OdysseyText({Text = "Bases · Items · Pets · Currency", Size = 9, Color = C.muted, Order = 3, Parent = shopB})
+    local shopBtn = Odyssey:OdysseyPill(shopB, "Open Shop", true, 9)
     Odyssey:OdysseyPinBottom(shopBtn)
     shopBtn.MouseButton1Click:Connect(function()
-        win:Notify({Title = "Odyssey Shop", Content = "Coming soon. Orders go through the Odyssey Hub Discord."})
+        local copied = pcall(function() (setclipboard or toclipboard)(Odyssey.ShopUrl) end)
+        win:Notify({Title = "Odyssey Shop", Content = copied and "Shop Discord link copied, paste it in your browser to order" or "Join the shop Discord to order"})
     end)
     local _, discB = Odyssey:OdysseyCard(bottom, "Odyssey Hub Discord", 2)
     Odyssey:OdysseyText({Text = DISCORD_TEXT .. " New games are announced there first.", Size = 10, Wrap = true, Sz = UDim2.new(1, 0, 0, 0), Auto = Enum.AutomaticSize.Y, Order = 2, Parent = discB})
@@ -3228,8 +3229,9 @@ end
 -- ======================================================================
 Odyssey.ApiUrl = Odyssey.ApiUrl or "https://your-bot-host.com"
 Odyssey.SignSecret = Odyssey.SignSecret or "change-this-to-a-long-random-secret"
-Odyssey.GetKeyUrl = Odyssey.GetKeyUrl or "https://your-getkey-link-here"
-Odyssey.DiscordUrl = Odyssey.DiscordUrl or "https://discord.gg/your-invite"
+Odyssey.GetKeyUrl = Odyssey.GetKeyUrl or "https://discord.gg/a5GF6Ej2sE"
+Odyssey.DiscordUrl = Odyssey.DiscordUrl or "https://discord.gg/a5GF6Ej2sE"
+Odyssey.ShopUrl = Odyssey.ShopUrl or "https://discord.gg/VgGpZUc2hW"
 Odyssey.SupportName = Odyssey.SupportName or "IHateSchool"
 Odyssey.KeyFile = Odyssey.KeyFile or "Odyssey Hub/key.txt"
 Odyssey.Owner = Odyssey.Owner or nil
@@ -3632,7 +3634,7 @@ function Odyssey:KeyGate(opts)
         setStatus(copied and "Discord link copied to your clipboard" or "Join the Discord", C.muted)
     end)
 
-    -- play loading, then show key
+    -- play loading, then auto-load if a key was already redeemed, else show the key panel
     task.spawn(function()
         local msgs = {"Starting up...", "Loading modules...", "Almost there..."}
         local n = #msgs
@@ -3643,6 +3645,17 @@ function Odyssey:KeyGate(opts)
             task.wait(2.2 / n)
         end
         task.wait(0.15)
+        if G.dead then return end
+        -- already redeemed a key? verify the saved one quietly and load straight in
+        local saved = Odyssey:OdysseyReadKey()
+        if saved ~= "" then
+            msg.Text = "Checking your key..."
+            local ok, valid = pcall(check, saved)
+            if not G.dead and ok and valid then
+                finish()
+                return
+            end
+        end
         if not G.dead then showKey() end
     end)
 
